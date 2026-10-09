@@ -394,6 +394,8 @@ integration intv. : {self.integration_interval!r}
             the value is converted to a string by calling str().
         """
 
+        if fmt == "":
+            return str(self)
         if fmt.startswith("!"):
             conversion, _, fmt = fmt[1:].partition(":")
         else:
@@ -439,7 +441,7 @@ integration intv. : {self.integration_interval!r}
                 else:
                     r = self.project
             else:
-                raise ValueError("Invalid format ('%s') for type '%s'" % (fmt, self.__class__.__name__))
+                raise ValueError(f"Invalid format ('{fmt}') for type '{self.__class__.__name__}'")
 
         if conversion is None:
             r = str(r)
