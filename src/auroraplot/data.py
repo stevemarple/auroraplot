@@ -654,11 +654,9 @@ integration intv. : {self.integration_interval!r}
                 # unique does not specify which repeated entry is kept
                 # and it seems to vary according to input
                 d = {}
-                i = 0
-                for s in self.sample_start_time:
+                for i, s in enumerate(self.sample_start_time):
                     if s not in d or keep == "last":
                         d[s] = i
-                    i += 1
 
                 idx = []
                 for s in sorted(d.keys()):
