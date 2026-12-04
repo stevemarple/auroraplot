@@ -785,7 +785,7 @@ integration intv. : {self.integration_interval!r}
             for c in channels:
                 allcidx.append(chan_tup.index(c))
                 cu = ap.str_units(
-                    np.nanmax(np.abs(self.data[allcidx])), self.units, prefix=units_prefix, ascii=False, wantstr=False
+                    np.nanmax(np.abs(self.data[allcidx])), self.units, prefix=units_prefix, want_ascii=False, want_str=False
                 )
 
         first_axes = None
@@ -800,7 +800,7 @@ integration intv. : {self.integration_interval!r}
             ax.yaxis.set_major_formatter(mpl.ticker.ScalarFormatter(useOffset=False))
             cidx = chan_tup.index(channels[n])
             u = ap.str_units(
-                np.nanmax(np.abs(self.data[cidx])), self.units, prefix=units_prefix, ascii=False, wantstr=False
+                np.nanmax(np.abs(self.data[cidx])), self.units, prefix=units_prefix, want_ascii=False, want_str=False
             )
             xdata = dt64.mean(self.sample_start_time, self.sample_end_time)
             if u["mul"] == 1:

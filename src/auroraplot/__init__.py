@@ -3,6 +3,7 @@
 """Analyse and plot space weather datasets."""
 
 import copy
+import decimal
 import gzip
 import importlib
 import importlib.metadata
@@ -108,14 +109,14 @@ def add_project(project_name, project_info):
 
 
 def str_units(
-    val: float,
-    unit: str,
+    val: float | decimal.Decimal,
+    unit: str | None,
     prefix: str | None = None,
     sep: str | None = None,
     degrees_dir: tuple[str, str] | None = None,
     fmt: str = "%(adj)g%(sep)s%(prefix)s%(unit)s%(dir)s",
-    ascii: bool = True,
-    wantstr: bool = True,
+    want_ascii: bool = True,
+    want_str: bool = True,
 ):
     """Return a string formatted with its units
     val: data value
@@ -124,11 +125,11 @@ def str_units(
     sep: separator, ' ' unless units are degrees when it is empty
     degrees_dir: direction indicator for degrees, length 2 iterable eg, ['N', 'S']
     fmt: format specifier
-    ascii: if true use u as prefix for micro
-    wantstr: if true return the formatted string, else return dict of info
+    want_ascii: if true use u as prefix for micro
+    want_str: if true return the formatted string, else return dict of info
     """
 
-    is_degrees = unit in ("deg", "degrees", "\N{DEGREE SIGN}")
+    is_degrees = unit in ("deg", "degrees", "\N{DEGREE SIGN}", "°")
     prefixes = {
         "y": -24,  # yocto
         "z": -21,  # zepto
@@ -154,70 +155,77 @@ def str_units(
         "Y": 24,  # yotta
     }
 
-    d = {"sep": sep, "prefix": prefix, "unit": unit, "val": val}
+    val = float(val)
+    if unit is None:
+        unit = ""
     if is_degrees:
         if sep is None:
-            d["sep"] = ""
+            sep = ""
         if prefix is None:
-            d["prefix"] = ""  # Do not calculate automatically
-            d["mul"] = 1
-            # prefix = ''
+            prefix = ""  # Do not calculate automatically
     elif unit == "\N{DEGREE SIGN}C":
         # Don't calculate prefixes with degrees C
         if sep is None:
-            d["sep"] = " "
+            sep = " "
         if prefix is None:
-            d["prefix"] = ""  # Do not calculate automatically
-            d["mul"] = 1
+            prefix = ""  # Do not calculate automatically
     elif sep is None:
-        d["sep"] = " "
+        sep = " "
 
-    if d["prefix"] is None:
+    if prefix is None:
         if unit in ("", "%"):
-            logmul = 0
+            log_mul = 0
         elif np.isfinite(val) and val != 0:
-            log10_val = np.log10(val)
-            logmul = int(np.floor(np.abs(np.spacing(log10_val)) + log10_val / 3.0) * 3)
+            log10_val = np.log10(abs(val))
+            log_mul = int(np.floor(np.abs(np.spacing(log10_val)) + log10_val / 3.0) * 3)
         else:
-            logmul = 1
+            log_mul = 1
 
         # Find matching prefix
         for k in prefixes:
-            if prefixes[k] == logmul:
-                d["prefix"] = k
+            if prefixes[k] == log_mul:
+                prefix = k
                 break
-        assert d["prefix"] is not None, "prefix should not be None"
-        d["mul"] = 10**logmul
-
+        assert prefix is not None, "prefix should not be None"
+        multiplier = 10**log_mul
     else:
-        d["mul"] = 10 ** prefixes[d["prefix"]]
+        multiplier = 10 ** prefixes[prefix]
 
-    if ascii and 9e-07 <= d["mul"] < 11e-7:
-        d["prefix"] = "u"
+    if want_ascii and 9e-07 <= multiplier < 11e-7:
+        prefix = "u"
 
-    if d["mul"] == 1:
-        d["adj"] = val
-    else:
-        d["adj"] = val / d["mul"]
+    adj = val if multiplier == 1 else val / multiplier
 
     if is_degrees and degrees_dir is not None:
         # include N/S or other direction indicator
         if val >= 0:
-            d["dir"] = degrees_dir[0]
+            direction = degrees_dir[0]
         else:
-            d["dir"] = degrees_dir[1]
-            d["adj"] = -d["adj"]
+            direction = degrees_dir[1]
+            adj = -adj
     else:
-        d["dir"] = ""
+        direction = ""
 
-    if wantstr:
+    if prefix is None:
+        prefix = ""
+
+    d = {
+        "sep": sep,
+        "prefix": prefix,
+        "unit": unit,
+        "val": val,
+        "mul": multiplier,
+        "dir": direction,
+        "adj": adj,
+    }
+    if want_str:
         return fmt % d
     else:
         d["fmt"] = fmt
         d["str"] = fmt % d
         d["fmtunit"] = d["prefix"]
-        if unit is not None:
-            d["fmtunit"] += unit
+        if unit:
+            d["fmtunit"] = f"{d['fmtunit']}{unit}"
         return d
 
 
