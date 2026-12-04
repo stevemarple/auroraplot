@@ -96,7 +96,7 @@ awn_data_types = {
     "RioRawPower": {
         "default": "1s",
         "1s": {
-            "path": base_url + "{site_lc}/%Y/%m/{site_lc}_%Y%m%d.txt",
+            "path": base_url + "{site_lc}/%Y/%m/{filename_code}_%Y%m%d.txt",
             "duration": np.timedelta64(24, "h"),
             "format": "aurorawatchnet",
             "constructor": RioRawPower,
@@ -109,7 +109,7 @@ awn_data_types = {
     "RioPower": {
         "default": "1s",
         "1s": {
-            "path": base_url + "{site_lc}/%Y/%m/{site_lc}_%Y%m%d.txt",
+            "path": base_url + "{site_lc}/%Y/%m/{filename_code}_%Y%m%d.txt",
             "duration": np.timedelta64(24, "h"),
             "format": "aurorawatchnet",
             "constructor": RioRawPower,
@@ -123,7 +123,7 @@ awn_data_types = {
     "RioQDC": {
         "default": "10s",
         "10s": {
-            "path": base_url + "qdc/{site_lc}/%Y/%m/{site_lc}_%Y%m%d_{archive_lc}.txt",
+            "path": base_url + "qdc/{filename_code}/%Y/%m/{filename_code}_%Y%m%d_{archive_lc}.txt",
             "duration": np.timedelta64(24, "h"),
             "load_converter": load_awn_data,
             "nominal_cadence": np.timedelta64(1000000, "us"),
@@ -133,7 +133,7 @@ awn_data_types = {
     "RioAbs": {
         "default": "from_power",
         "from_power": {
-            "path": base_url + "{site_lc}/%Y/%m/{site_lc}_%Y%m%d.txt",
+            "path": base_url + "{site_lc}/%Y/%m/{filename_code}_%Y%m%d.txt",
             "duration": np.timedelta64(24, "h"),
             "load_converter": load_awn_data,
             "nominal_cadence": np.timedelta64(1000000, "us"),
@@ -148,7 +148,7 @@ awn_data_types = {
                     "System temperature",
                 ]
             ),
-            "path": base_url + "{site_lc}/%Y/%m/{site_lc}_%Y%m%d_temp.txt",
+            "path": base_url + "{site_lc}/%Y/%m/{filename_code}_%Y%m%d_temp.txt",
             "duration": np.timedelta64(24, "h"),
             "format": "aurorawatchnet",
             "constructor": TemperatureData,
@@ -163,7 +163,7 @@ awn_data_types = {
     "VoltageData": {
         "realtime": {
             "channels": np.array(["Riometer supply voltage"]),
-            "path": base_url + "{site_lc}/%Y/%m/{site_lc}_%Y%m%d_rio_v.txt",
+            "path": base_url + "{site_lc}/%Y/%m/{filename_code}_%Y%m%d_rio_v.txt",
             "duration": np.timedelta64(24, "h"),
             "format": "aurorawatchnet",
             "constructor": VoltageData,
@@ -216,6 +216,7 @@ for site_name in sites:
                             project_lc=project_name_lc,
                             site=site,
                             site_lc=site_lc,
+                            filename_code=filename_code,
                             data_type=dt,
                             data_type_lc=dt.lower(),
                             archive=an,
