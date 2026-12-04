@@ -831,18 +831,12 @@ def wrap_degrees_pm180(angle_deg: Union[int, float, np.ndarray]) -> Union[float,
 
 # Initialise
 try:
-    import auroraplot_custom
+    auroraplot_custom = importlib.import_module("auroraplot_custom")
 except ImportError:
     # No custom module
     logger.debug("auroraplot_custom.py not found")
     auroraplot_custom = {}
-except KeyboardInterrupt:
-    raise
-except Exception as exc:
-    # Error loading custom module
-    logger.exception("Could not load custom module")
-    logger.error("Could not load custom module:" + str(exc))
-    auroraplot_custom = {}
+
 
 # Warn if timezone not GMT/UTC. Test by comparing two identical times,
 # one with a timezone and one without. Repeat the test for a date six
