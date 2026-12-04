@@ -7,8 +7,9 @@ authors = [
 ]
 description = "Analyze and plot space weather datasets"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">= 3.11"
 dependencies = [
+    "ipython >= 9.19.1",
     "matplotlib >= 3.6.3",
     "numpy >= 2.4.2",
     "requests >= 2.33.0",
