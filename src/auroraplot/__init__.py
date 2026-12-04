@@ -1,5 +1,3 @@
-# -*- coding=utf-8 -*-
-
 """Analyse and plot space weather datasets."""
 
 import copy
@@ -8,26 +6,23 @@ import gzip
 import importlib
 import importlib.metadata
 import logging
-from pathlib import Path
 import netrc
+import os
 import re
 import shutil
 import time
 import traceback
 import warnings
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Union
-
-from urllib.parse import urlparse
-from urllib.parse import urlunparse
+from urllib.parse import urlparse, urlunparse
 from urllib.request import urlopen
 
 import numpy as np
-import os
-from tempfile import NamedTemporaryFile
 
 import auroraplot.dt64tools as dt64
 from auroraplot.tools import smart_open
-
 
 __package__ = "auroraplot"
 __license__ = "MIT"
@@ -42,9 +37,9 @@ except importlib.metadata.PackageNotFoundError:
     version_file = Path(__file__).with_name("_version.py")
     if version_file.exists():
         _ = version_file.read_text().strip()
-        m = re.search(r"^\s*__version__\s*=\s*[\'\"](.+?)[\'\"]", _)
-        if m:
-            __version__ = m.group(1)
+        m_version = re.search(r"^\s*__version__\s*=\s*[\'\"](.+?)[\'\"]", _)
+        if m_version:
+            __version__ = m_version.group(1)
         else:
             __version__ = _
 
@@ -90,7 +85,7 @@ def set_timezone(timezone: str = "UTC") -> None:
             logger.error(e)
 
 
-def add_project(project_name, project_info):
+def add_project(project_name, project_info) -> None:
     """
     Helper function for datasets to register project and site
     information. To allow local customisation of file location a call
@@ -262,7 +257,7 @@ def get_sites(project):
     return projects[project]["sites"].keys()
 
 
-def has_site_info(project, site, info):
+def has_site_info(project, site, info) -> bool:
     # Sanity checking
     if project not in projects:
         raise KeyError("Unknown project (%s)" % project)
@@ -271,7 +266,7 @@ def has_site_info(project, site, info):
     return info in projects[project]["sites"][site]
 
 
-def get_site_info(project, site, info=None):
+def get_site_info(project: str, site: str, info: str | None = None):
     # Sanity checking
     if project not in projects:
         raise KeyError("Unknown project (%s)" % project)
@@ -283,6 +278,14 @@ def get_site_info(project, site, info=None):
         raise KeyError("Unknown info (%s)" % info)
     else:
         return projects[project]["sites"][site][info]
+
+
+def get_site_start_time(project: str, site: str) -> np.datetime64 | None:
+    return get_site_info(project, site, "start_time")
+
+
+def get_site_end_time(project: str, site: str) -> np.datetime64 | None:
+    return get_site_info(project, site, "end_time")
 
 
 def get_data_types(project, site):
@@ -308,11 +311,11 @@ def get_archives(project, site, data_type):
     default_name = ""
     archives = site_info["data_types"][data_type]
     for akey in list(archives.keys()):
-        if type(archives[akey]) == dict:
+        if isinstance(archives[akey], dict):
             archive_names.append(akey)
         elif isinstance(archives[akey], str):
             default_name = archives[akey]
-    return (archive_names, default_name)
+    return archive_names, default_name
 
 
 def get_archive_info(project, site, data_type, archive=None):
@@ -376,30 +379,36 @@ def get_archive_info(project, site, data_type, archive=None):
             raise TypeError("archive must be specified (multiple choices and no default)")
 
     if archive not in site_info["data_types"][data_type]:
-        raise ValueError("Unknown archive (%s) for %s" % (archive, format_project_site(project, site)))
+        raise ValueError(f"Unknown archive ({archive}) for {format_project_site(project, site)}")
 
     # archive data
-    return (archive, site_info["data_types"][data_type][archive])
+    return archive, site_info["data_types"][data_type][archive]
 
 
-def is_operational(project, site, t1=None, t2=None, now=None):
+def is_operational(
+    project: str,
+    site: str,
+    t1: np.datetime64 | None = None,
+    t2: np.datetime64 | None = None,
+    now: np.datetime64 | None = None,
+) -> bool:
     if now is None:
         now = np.datetime64("now")
     if t1 is None and t2 is None:
         t1 = now
 
-    st = get_site_info(project, site, "start_time")
-    et = get_site_info(project, site, "end_time")
-    if st is None and et is None:
-        return True
+    st = get_site_start_time(project, site)
+    et = get_site_end_time(project, site)
+    if st is None:
+        st = np.datetime64("0001-01-01")
     if et is None:
-        et = now
+        et = now + np.timedelta64(1, "h")
 
-    if t1 >= st and t1 < et:
+    if t1 is not None and st <= t1 < et:
         return True
-    if t2 and t2 > st and t2 <= et:
+    if t2 is not None and st < t2 <= et:
         return True
-    if t2 and t1 <= st and t2 >= et:
+    if t1 is not None and t2 is not None and t1 <= st and t2 >= et:
         return True
     return False
 
@@ -414,7 +423,7 @@ def load_data(
     channels=None,
     path=None,
     load_function=None,
-    raise_all=False,
+    raise_all: bool = False,
     cadence=None,
     aggregate=None,
     filter_function=None,
@@ -502,7 +511,14 @@ def load_data(
         t2 = t + ad["duration"]
         if hasattr(path, "__call__"):
             # Function: call it with relevant information to get the path
-            file_name = path(t, project=project, site=site, data_type=data_type, archive=archive, channels=channels)
+            file_name = path(
+                t,
+                project=project,
+                site=site,
+                data_type=data_type,
+                archive=archive,
+                channels=channels,
+            )
         else:
             # Expand path with project, site, data_type, archive, and channels before passing to strftime(). Accept
             # lower-cased versions too.
@@ -521,6 +537,7 @@ def load_data(
                     channels_lc=[c.lower() for c in channels],
                 ),
             )
+            assert isinstance(file_name, str)
 
         url_parts = urlparse(file_name)
         if url_parts.scheme in ("ftp", "http", "https"):
@@ -571,14 +588,15 @@ def load_data(
                 logger.debug("unzipping %s", file_name)
                 gunzipped_file = NamedTemporaryFile(prefix=__name__, delete=False)
                 with gzip.open(file_name, "rb") as gzip_file:
-                    shutil.copyfileobj(gzip_file, gunzipped_file)
+                    shutil.copyfileobj(gzip_file, gunzipped_file)  # type: ignore[bad-argument-type]
                 gunzipped_file.close()
             except KeyboardInterrupt:
                 raise
-            except Exception as e:
+            except Exception:  # type: ignore[broad-exception]
                 if gunzipped_file:
                     gunzipped_file.close()
                     os.unlink(gunzipped_file.name)
+                    # noinspection unused-local
                     gunzipped_file = None
                 continue
             finally:
@@ -589,7 +607,7 @@ def load_data(
             temp_file_name = gunzipped_file.name
             file_name = temp_file_name
 
-        logger.info("loading " + file_name)
+        logger.info(f"loading {file_name}")
 
         try:
             tmp = ad["load_converter"](
@@ -614,13 +632,13 @@ def load_data(
         except Exception as e:
             if raise_all:
                 raise
-            logger.info("Could not load " + file_name)
+            logger.info(f"Could not load {file_name}")
             logger.debug(str(e))
             logger.debug(traceback.format_exc())
 
         finally:
             if temp_file_name:
-                logger.debug("deleting temporary file " + temp_file_name)
+                logger.debug(f"deleting temporary file {temp_file_name}")
                 os.unlink(temp_file_name)
 
     if len(data) == 0:
@@ -655,7 +673,7 @@ def concatenate(objs, sort=False):
     data_list = []
     units = objs[0].units
     for a in objs:
-        assert type(a) == obj_type
+        assert isinstance(a, obj_type)
         assert a.project == project
         assert a.site == site
         assert np.all(a.channels == channels)
@@ -740,8 +758,8 @@ def parse_project_site_list(p_s_list, sort=False, wantdict=False):
         return project_list, site_list
 
 
-def parse_archive_selection(selection, defaults={}):
-    r = copy.deepcopy(defaults)
+def parse_archive_selection(selection, defaults: dict | None = None):
+    r = copy.deepcopy(defaults) if defaults is not None else {}
     for proj_site, arch in selection:
         p_list, s_list = parse_project_site_list([proj_site])
         for n in range(len(p_list)):
@@ -756,23 +774,29 @@ def download_url(url, prefix=__name__, temporary_file=True, dest=None):
     # For selected schemes attempt to insert authentication
     # data from .netrc
     url_parts = urlparse(url)
-    if url_parts.scheme in ("ftp", "http", "https") and url_parts.netloc.find("@") == -1:
+    hostname = url_parts.hostname
+    if isinstance(hostname, bytes):
+        hostname = hostname.decode()
+    if (
+        url_parts.scheme in ("ftp", "http", "https") and url_parts.netloc.find("@") == -1  # type: ignore[bad-argument-type]
+    ):
         # No authentication so attempt to insert details from netrc
         auth = None
         try:
-            n = netrc.netrc()
-            auth = n.authenticators(url_parts.hostname)
-        except IOError:
+            if isinstance(hostname, str):
+                n = netrc.netrc()
+                auth = n.authenticators(hostname)
+        except OSError:
             pass  # File probably not found
         except netrc.NetrcParseError as e:
             logger.warning(f"Ignoring netrc parse error: {e}")
 
-        if auth:
+        if auth and isinstance(hostname, str):
             logger.debug("inserting authentication details into URL")
-            netloc = auth[0] + ":" + auth[2] + "@" + url_parts.hostname
+            netloc = f"{auth[0]}:{auth[2]}@{hostname}"
 
             if url_parts.port:
-                netloc += ":" + url_parts.port
+                netloc = f"{netloc}:{url_parts.port}"
             url_parts2 = [url_parts[0], netloc]
             url_parts2.extend(url_parts[2:])
             url = urlunparse(url_parts2)
@@ -781,6 +805,7 @@ def download_url(url, prefix=__name__, temporary_file=True, dest=None):
 
     url_file = None
     local_file = None
+    # noinspection broad-exception
     try:
         logger.debug(f"Fetching URL {url}")
         url_file = urlopen(url)
@@ -815,12 +840,14 @@ def download_url(url, prefix=__name__, temporary_file=True, dest=None):
     return None
 
 
-def wrap_degrees(angle_deg: Union[int, float, np.ndarray]) -> Union[float, np.ndarray]:
+def wrap_degrees(angle_deg: float | np.ndarray) -> float | np.ndarray:
     """Wrap angle into 0 =< angle < 360"""
-    return angle_deg - np.floor((angle_deg / 360)) * 360
+    return angle_deg - np.floor(angle_deg / 360) * 360
 
 
-def wrap_degrees_pm180(angle_deg: Union[int, float, np.ndarray]) -> Union[float, np.ndarray]:
+def wrap_degrees_pm180(
+    angle_deg: float | np.ndarray,
+) -> float | np.ndarray:
     """Wrap angle into -180 < angle <= 180"""
     return wrap_degrees(angle_deg + 180) - 180
 

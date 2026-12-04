@@ -12,6 +12,7 @@ from typing import List, overload, Optional, Tuple, Union
 
 import numpy
 import numpy as np
+import numpy.typing as npt
 from numpy.typing import NDArray
 import matplotlib
 import matplotlib.pyplot as plt
@@ -1253,7 +1254,7 @@ class Datetime64Formatter(Formatter):
         return r
 
 
-def strftime(t, fstr):
+def strftime(t: np.datetime64 | np.timedelta64, fstr: str) -> str | npt.NDArray[str]:
     tf = t.flatten()  # Handle all array-like possibilities
     r = np.zeros_like(tf, dtype=object)
     for n in range(tf.size):
