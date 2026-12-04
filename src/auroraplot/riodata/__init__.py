@@ -1,17 +1,18 @@
 from __future__ import annotations
+
 import copy
 import logging
-from typing import List, Optional, Tuple, Union
+import math
+from typing import Optional, Tuple
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
+import scipy.interpolate
 
 import auroraplot as ap
+import auroraplot.dt64tools as dt64
 from auroraplot import get_site_info
 from auroraplot.data import Data, DataProcessingError, generic_load_converter
-import auroraplot.dt64tools as dt64
-import math
-import scipy.interpolate
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def load_qdc(
     realtime=False,
     load_function=None,
     full_output=False,
-) -> Optional[Union[RioQDC, dict]]:
+) -> RioQDC | dict | None:
     data_type = "RioQDC"
     archive, ad = ap.get_archive_info(project, site, data_type, archive=archive)
     if channels is not None:
@@ -85,7 +86,7 @@ def load_qdc(
             else:
                 file_name = dt64.strftime(t, path)
 
-            logger.info("loading " + file_name)
+            logger.info(f"loading {file_name}")
 
             r = ad["load_converter"](
                 file_name,
@@ -155,7 +156,7 @@ class RioData(Data):
     @classmethod
     def calculate_qdc_create_times(
         cls, t: np.datetime64, project: str, site: str
-    ) -> Tuple[np.datetime64, np.datetime64, np.datetime64]:
+    ) -> tuple[np.datetime64, np.datetime64, np.datetime64]:
         """Calculate the nominal start time, and the default create start and end times when creating a QDC"""
         site_info = get_site_info(project, site)
         qdc_cadence = site_info["qdc_cadence"]
@@ -174,7 +175,7 @@ class RioData(Data):
         Data.assert_valid(self)
         self.get_site_info("beams")
 
-    def get_beam_index(self, channels: List[str] = None):
+    def get_beam_index(self, channels: list[str] = None):
         """Get the index into the site's beams list for the channels in this object"""
         if channels is None:
             channels = self.channels
@@ -253,7 +254,7 @@ class RioRawPower(RioData):
                 r.data[cn] = scipy.interpolate.interp1d(
                     interp_data[beam_index + 1], interp_data[0], bounds_error=False
                 )(self.data[cn])
-            r.add_processing(f"Linearized from site data")
+            r.add_processing("Linearized from site data")
             return r
 
         raise DataProcessingError(f"No way to linearize {self.format_project_site()} data")
@@ -378,7 +379,7 @@ class RioPower(RioData):
         return qdc
 
     def calculate_absorption(
-        self, qdc: Optional[RioQDC] = None, obliquity_factors=None, qdc_archive=None, qdc_tries=1
+        self, qdc: RioQDC | None = None, obliquity_factors=None, qdc_archive=None, qdc_tries=1
     ) -> RioAbs:
         if qdc is None:
             qdc = load_qdc(

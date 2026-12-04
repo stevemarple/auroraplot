@@ -3,22 +3,21 @@ import logging
 import os
 import pickle
 import traceback
-from typing import List, Union
 from urllib.request import urlopen
-from warnings import warn
 
-import numpy as np
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+import numpy as np
+import numpy.typing as npt
 import scipy
 import scipy.interpolate
-import scipy.stats
 import scipy.special
+import scipy.stats
 
 import auroraplot as ap
+import auroraplot.dt64tools as dt64
 import auroraplot.tools
 from auroraplot.decorators import deprecated
-import auroraplot.dt64tools as dt64
 
 logger = logging.getLogger(__name__)
 
@@ -83,10 +82,10 @@ def generic_load_converter(
                     tu = archive_data["timestamp_method"][n]
                     if tu in ("M", "D"):
                         # Cannot use add-assign here
-                        sample_start_time = sample_start_time + (data[n] - 1).astype("timedelta64[%s]" % tu)
+                        sample_start_time = sample_start_time + (data[n] - 1).astype(f"timedelta64[{tu}]")
                     else:
                         # Cannot use add-assign here
-                        sample_start_time = sample_start_time + data[n].astype("timedelta64[%s]" % tu)
+                        sample_start_time = sample_start_time + data[n].astype(f"timedelta64[{tu}]")
             elif archive_data["timestamp_method"].startswith("YMDhms."):
                 tu = archive_data["timestamp_method"].replace("YMDhms.", "")
                 sample_start_time = (
@@ -95,7 +94,7 @@ def generic_load_converter(
                     + (data[2] - 1).astype("timedelta64[D]")
                     + data[3].astype("timedelta64[h]")
                     + data[4].astype("timedelta64[m]")
-                    + np.round(data[5] / dt64.multipliers[tu]).astype("timedelta64[%s]" % tu)
+                    + np.round(data[5] / dt64.multipliers[tu]).astype(f"timedelta64[{tu}]")
                 )
                 col_offset = 6
             elif archive_data["timestamp_method"] in ("h", "hm", "hms"):
@@ -104,7 +103,7 @@ def generic_load_converter(
                 for n in range(col_offset):
                     # Cannot use add-assign here
                     sample_start_time = sample_start_time + (
-                        data[n].astype("timedelta64[%s]" % archive_data["timestamp_method"][n])
+                        data[n].astype('timedelta64[{archive_data["timestamp_method"][n]}]')
                     )
 
             else:
@@ -147,7 +146,7 @@ def generic_load_converter(
             return r
 
         except Exception as e:
-            if "raise_all" in kwargs and kwargs["raise_all"]:
+            if kwargs.get("raise_all"):
                 raise
             logger.info("Could not read " + file_name)
             logger.debug(str(e))
@@ -156,7 +155,7 @@ def generic_load_converter(
         finally:
             uh.close()
     except Exception as e:
-        if "raise_all" in kwargs and kwargs["raise_all"]:
+        if kwargs.get("raise_all"):
             raise
         logger.info("Could not open " + file_name)
         logger.debug(str(e))
@@ -216,14 +215,14 @@ def generic_save_converter(d, file_name, archive_data):
             data[n] = get_part[n](sst)
 
     elif archive_data["timestamp_method"].startswith("YMDhms."):
-        tu = archive_data["timestamp_method"].replace("YMDhms.", "")
+        tu: str = archive_data["timestamp_method"].replace("YMDhms.", "")
         mul = dt64.multipliers[tu]
         if mul > 1:
-            raise ValueError("illegal time unit (%s)" % tu)
+            raise ValueError(f"illegal time unit ({tu})")
 
         col_offset = 6
         data = np.empty([col_offset + np.size(d.channels), np.size(d.sample_start_time)])
-        sst += np.timedelta64(0, "tu")
+        sst += np.timedelta64(0, tu)
         data[0] = dt64.get_year(sst)
         data[1] = dt64.get_month(sst)
         data[2] = dt64.get_day(sst)
@@ -278,7 +277,7 @@ class DataProcessingError(Exception):
     pass
 
 
-class Data(object):
+class Data:
     """
     Base class for time-series data.
     """
@@ -460,10 +459,10 @@ integration intv. : {self.integration_interval!r}
         elif conversion == "u":
             r = str(r).upper()
         else:
-            raise ValueError("Unknown conversion ('%s') for type '%s'" % (fmt, self.__class__.__name__))
+            raise ValueError(f"Unknown conversion ('{fmt}') for type '{self.__class__.__name__}'")
 
         if fmt2:
-            r = ("{0:%s}" % fmt2).format(r)
+            r = f"{fmt2!s}".format(r)
 
         return r
 
@@ -541,19 +540,19 @@ integration intv. : {self.integration_interval!r}
                 ), "integration_interval incorrect shape"
                 assert self.data.shape == (num_channels, num_samples), "data incorrect shape"
 
-            assert dt64.get_units(self.start_time) == dt64.get_units(
-                self.nominal_cadence
-            ), "start_time units do not match cadence"
-            assert dt64.get_units(self.end_time) == dt64.get_units(
-                self.nominal_cadence
-            ), "end_time units do not match cadence"
-            assert dt64.get_units(self.sample_start_time) == dt64.get_units(
-                self.nominal_cadence
-            ), "sample_start_time units do not match cadence"
-            assert dt64.get_units(self.sample_end_time) == dt64.get_units(
-                self.nominal_cadence
-            ), "sample_end_time units do not match cadence"
-        except AssertionError as e:
+            assert dt64.get_units(self.start_time) == dt64.get_units(self.nominal_cadence), (
+                "start_time units do not match cadence"
+            )
+            assert dt64.get_units(self.end_time) == dt64.get_units(self.nominal_cadence), (
+                "end_time units do not match cadence"
+            )
+            assert dt64.get_units(self.sample_start_time) == dt64.get_units(self.nominal_cadence), (
+                "sample_start_time units do not match cadence"
+            )
+            assert dt64.get_units(self.sample_end_time) == dt64.get_units(self.nominal_cadence), (
+                "sample_end_time units do not match cadence"
+            )
+        except AssertionError:
             logger.debug(str(self))
             logger.debug(traceback.format_exc())
             raise
@@ -651,7 +650,7 @@ integration intv. : {self.integration_interval!r}
             if keep is None:
                 pass
             elif keep in ("first", "last"):
-                # unique does not specify which repeated entry is kept
+                # unique does not specify which repeated entry is kept,
                 # and it seems to vary according to input
                 d = {}
                 for i, s in enumerate(self.sample_start_time):
@@ -730,7 +729,7 @@ integration intv. : {self.integration_interval!r}
             channels = [channels]
         else:
             try:
-                iterator = iter(channels)
+                iter(channels)
             except TypeError:
                 channels = [channels]
 
@@ -890,10 +889,9 @@ integration intv. : {self.integration_interval!r}
                     else:
                         tidx2 = tidx
 
-                    if self.integration_interval is not None:
+                    if self.integration_interval is not None and len(tidx2) != 0:
                         # Update integration_interval
-                        if len(tidx2) != 0:
-                            integ_intv[cn, sn] = np.sum(self.integration_interval[cn, tidx2])
+                        integ_intv[cn, sn] = np.sum(self.integration_interval[cn, tidx2])
 
                     if len(tidx2) != 0:
                         # Update data.
@@ -907,7 +905,7 @@ integration intv. : {self.integration_interval!r}
                             weights[dt64.isnat(weights)] = 0
                             try:
                                 d[cn, sn] = aggregate(self.data[cn, tidx2], weights=weights)
-                            except TypeError as e:
+                            except TypeError:
                                 keep_integ_intv = False
                                 d[cn, sn] = aggregate(self.data[cn, tidx2])
 
@@ -915,9 +913,8 @@ integration intv. : {self.integration_interval!r}
                 r = self
             else:
                 r = copy.copy(self)
-                for k in set(self.__dict__.keys()) - set(
-                    ["sample_start_time", "sample_end_time", "integration_interval", "nominal_cadence", "data"]
-                ):
+                for k in set(self.__dict__.keys()) - {"sample_start_time", "sample_end_time", "integration_interval",
+                                                      "nominal_cadence", "data"}:
                     setattr(r, k, copy.deepcopy(getattr(self, k)))
 
             r.start_time = dt64.astype(r.start_time, units=tu)
@@ -933,7 +930,7 @@ integration intv. : {self.integration_interval!r}
             r.add_processing(f"Cadence set to {cadence}")
 
         elif cadence < self.nominal_cadence:
-            raise Exception("Interpolation to reduce cadence not implemented")
+            raise NotImplementedError("Interpolation to reduce cadence not implemented")
         else:
             if offset_interval != np.timedelta64(0, tu):
                 raise ValueError("cannot set offset_interval for same cadence")
@@ -1216,11 +1213,11 @@ integration intv. : {self.integration_interval!r}
     def save(self, archive=None, path=None, merge=None, overwrite=True, save_converter=None):
         assert archive is not None or path is not None, "archive or path must be defined"
 
-        an, ai = ap.get_archive_info(self.project, self.site, self.__class__.__name__, archive=archive)
+        _an, ai = ap.get_archive_info(self.project, self.site, self.__class__.__name__, archive=archive)
         if save_converter is None:
             save_converter = ai["save_converter"]
             if save_converter is None:
-                raise Exception("Cannot save, save_converter not defined")
+                raise NotImplementedError("Cannot save, save_converter not defined")
 
         if merge is None:
             merge = path is None
@@ -1238,6 +1235,7 @@ integration intv. : {self.integration_interval!r}
         for t1 in t:
             t2 = t1 + duration
             file_name = dt64.strftime(t1, path)
+            assert(isinstance(file_name, str))
             d = self.extract(t1, t2)
             d.set_time_units(ai["nominal_cadence"], inplace=True)
             if merge:
@@ -1250,7 +1248,7 @@ integration intv. : {self.integration_interval!r}
                         d = ap.concatenate([d, tmp], sort=True)
 
             elif not overwrite and os.path.exists(file_name):
-                raise Exception("File already exists")
+                raise FileExistsError(f"File {file_name} already exists")
 
             dir_name = os.path.dirname(file_name)
             if not os.path.exists(dir_name):
@@ -1277,7 +1275,7 @@ integration intv. : {self.integration_interval!r}
             t1 = getattr(r, a)
             t2 = dt64.astype(t1, units)
             if (t1 != t2).any():
-                raise ValueError("cannot set units to %s, precision lost in %s", units, a)
+                raise ValueError(f"cannot set units to {units}, precision lost in {a}")
             setattr(r, a, t2)
         return r
 
@@ -1319,17 +1317,23 @@ integration intv. : {self.integration_interval!r}
 
     def remove_spikes_chauvenet(
         self,
-        inplace=False,
-        want_outliers=False,
-        link_channels=True,
-        savgol_window=np.timedelta64(5, "m"),
-        chauvenet_window=np.array([89, 79]).astype("timedelta64[s]"),
+        inplace: bool = False,
+        want_outliers: bool = False,
+        link_channels: bool = True,
+        savgol_window: np.timedelta64 | None = None,
+        chauvenet_window: npt.NDArray | None = None,
     ):
         """Remove spikes.
 
         Cron jobs can cause spikes in the data from magnetometers in the
         BGS Schools magnetometer network (most likely by a drop in supply
         voltage). This function removes most of the spikes."""
+
+        if savgol_window is None:
+            savgol_window = np.timedelta64(5, "m")
+
+        if chauvenet_window is None:
+            chauvenet_window = np.array([89, 79]).astype("timedelta64[s]")
 
         # Regularly space the data prior to Savitzky Golay smoothing
         self2 = self.space_regularly(self.nominal_cadence, missing_cadence=self.nominal_cadence * 4)
@@ -1390,7 +1394,7 @@ integration intv. : {self.integration_interval!r}
                 r.data[j][i] = func(self.data[j][idx2])
         return r
 
-    def add_processing(self, processing: Union[str, List[str]]):
+    def add_processing(self, processing: str | list[str]):
         if processing:
             if isinstance(processing, str):
                 self.processing.append(processing)

@@ -108,9 +108,9 @@ class AuroraWatchActivity(Data):
                 range_low.set_cadence(cadence, inplace=True, aggregate=nth_smallest)
                 hourly_range = copy.deepcopy(range_high)
                 hourly_range.data = range_high.data - range_low.data
-                assert np.all(
-                    hourly_range.sample_start_time == disturbance.sample_start_time
-                ), "sample start times differ"
+                assert np.all(hourly_range.sample_start_time == disturbance.sample_start_time), (
+                    "sample start times differ"
+                )
                 data = np.vstack([data, hourly_range.data])
 
             self.project = magdata.project

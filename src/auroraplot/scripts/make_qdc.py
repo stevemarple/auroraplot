@@ -212,7 +212,6 @@ for n in range(len(project_list)):
                 project, site, "MagData", t1, t2, archive=archive, raise_all=args.raise_all, **kwargs
             )
             if mag_data is not None:
-
                 if post_cadence:
                     mag_data.set_cadence(post_cadence, aggregate=post_agg_func, inplace=True)
 

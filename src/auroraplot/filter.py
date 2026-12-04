@@ -90,7 +90,7 @@ class VectorizedFilter(WindowedFilterBase):
         return result
 
     def get_processing(self, data: Data) -> str:
-        return f"{__class__.__name__} with function {self.function.__name__ }, window {dt64.to_str(self.window)}, ({self.window_samples} samples)"
+        return f"{__class__.__name__} with function {self.function.__name__}, window {dt64.to_str(self.window)}, ({self.window_samples} samples)"
 
 
 class SlidingMedianFilter(VectorizedFilter):
