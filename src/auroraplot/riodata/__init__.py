@@ -338,7 +338,7 @@ class RioPower(RioData):
         sidt_num_samples = math.ceil(dt64.get_sidereal_day("ms") / cadence)
         sample_times = dt64.mean(rio_power.get_sample_start_time(), rio_power.get_sample_end_time())
         sidt_offset, sidt_day = dt64.get_sidereal_time_offset(
-            sample_times, rio_power.get_site_info("longitude"), rio_power.get_start_time()
+            sample_times, float(rio_power.get_site_info("longitude")), rio_power.get_start_time()
         )
         offsets: int = np.floor(sidt_offset / cadence).astype(int) % sidt_num_samples
         sidt_days = list(range(np.max(sidt_day) + 1))
@@ -549,7 +549,7 @@ class RioQDC(RioData):
         # time_units = dt64.get_units(align_to_mst)
         time_units = "ms"
         sidereal_day = dt64.get_sidereal_day(time_units)
-        xi = dt64.get_sidereal_time_offset(align_to_mst, align_to.get_site_info("longitude"), units=time_units)
+        xi = dt64.get_sidereal_time_offset(align_to_mst, float(align_to.get_site_info("longitude")), units=time_units)
         xi = xi.astype(f"timedelta64[{time_units}]").astype("float64")
         print(f"xi: {xi}   {xi.shape}   {xi.dtype}")
 
