@@ -27,15 +27,6 @@ from tempfile import NamedTemporaryFile
 import auroraplot.dt64tools as dt64
 from auroraplot.tools import smart_open
 
-try:
-    from numpy import nanmean
-    from numpy import nanmedian
-    from numpy import nanstd
-except ImportError:
-    from scipy.stats import nanmean
-    from scipy.stats import nanmedian
-    from scipy.stats import nanstd
-
 
 __package__ = "auroraplot"
 __license__ = "MIT"
@@ -70,9 +61,6 @@ plot_timedelta_epoch = os.getenv("AURORAPLOT_PLOT_TIMEDELTA_EPOCH")
 epoch64_us = np.datetime64("1970-01-01T00:00:00", "us")
 
 projects = {}
-
-NaN = float("nan")
-NaT = np.timedelta64("NaT", "us")
 
 colors = ["b", "g", "r"]
 
@@ -120,14 +108,14 @@ def add_project(project_name, project_info):
 
 
 def str_units(
-    val,
-    unit,
-    prefix=None,
-    sep=None,
-    degrees_dir=None,
-    fmt="%(adj)g%(sep)s%(prefix)s%(unit)s%(dir)s",
-    ascii=True,
-    wantstr=True,
+    val: float,
+    unit: str,
+    prefix: str | None = None,
+    sep: str | None = None,
+    degrees_dir: tuple[str, str] | None = None,
+    fmt: str = "%(adj)g%(sep)s%(prefix)s%(unit)s%(dir)s",
+    ascii: bool = True,
+    wantstr: bool = True,
 ):
     """Return a string formatted with its units
     val: data value
@@ -204,7 +192,7 @@ def str_units(
     else:
         d["mul"] = 10 ** prefixes[d["prefix"]]
 
-    if ascii and d["mul"] >= 9e-07 and d["mul"] < 11e-7:
+    if ascii and 9e-07 <= d["mul"] < 11e-7:
         d["prefix"] = "u"
 
     if d["mul"] == 1:

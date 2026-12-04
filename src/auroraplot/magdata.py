@@ -17,6 +17,7 @@ import auroraplot.tools
 import scipy.interpolate
 import warnings
 
+
 logger = logging.getLogger(__name__)
 
 
@@ -423,7 +424,7 @@ def stack_plot(
     if len(da) == 2:
         ydisturb = np.nanmin(ydiff)  # Median would include any disturbance!
     else:
-        ydisturb = ap.nanmedian(ydiff)
+        ydisturb = np.nanmedian(ydiff)
 
     if offset == "auto" or np.isnan(offset):
         # Compute sensible value for offset
@@ -444,7 +445,7 @@ def stack_plot(
         et = np.max([et, da[n].end_time])
 
         d = da[n].mark_missing_data(cadence=da[n].nominal_cadence * 2)
-        y = (d.data[cidx[n]] - ap.nanmedian(d.data[cidx[n]], axis=-1) + (plot_count * offset)).flatten()
+        y = (d.data[cidx[n]] - np.nanmedian(d.data[cidx[n]], axis=-1) + (plot_count * offset)).flatten()
 
         site_color = None
         kwargs2 = copy.copy(kwargs)
@@ -708,23 +709,23 @@ class MagData(Data):
         daily_act = np.zeros(num_days)
 
         # Compute monthly mean for each selected channel
-        monthly_means = ap.nanmean(s.data[cidx], axis=1)
+        monthly_means = np.nanmean(s.data[cidx], axis=1)
 
         if method == "monthly_mean":
             for n in range(num_days):
                 # Estimate daily activity based on RMS departure from
                 # monthly mean
-                daily_act[n] = ap.nanmean(
-                    np.sqrt(ap.nanmean((daily_data[n].data[cidx].transpose() - monthly_means) ** 2, axis=1))
+                daily_act[n] = np.nanmean(
+                    np.sqrt(np.nanmean((daily_data[n].data[cidx].transpose() - monthly_means) ** 2, axis=1))
                 )
 
         elif method == "daily_mean":
             for n in range(num_days):
                 # Estimate daily activity based on RMS departure from
                 # daily mean
-                daily_means = ap.nanmean(daily_data[n].data[cidx], axis=1)
-                daily_act[n] = ap.nanmean(
-                    np.sqrt(ap.nanmean((daily_data[n].data[cidx].transpose() - daily_means) ** 2, axis=1))
+                daily_means = np.nanmean(daily_data[n].data[cidx], axis=1)
+                daily_act[n] = np.nanmean(
+                    np.sqrt(np.nanmean((daily_data[n].data[cidx].transpose() - daily_means) ** 2, axis=1))
                 )
 
                 # Shift the data by the difference between the monthly
@@ -744,13 +745,13 @@ class MagData(Data):
                 tmp_act = np.zeros([1, len(cidx)])
                 for cn in range(len(cidx)):
                     daily_y = fits[cn][0] * daily_x + fits[cn][1]
-                    tmp_act[cn] = ap.nanmean((daily_data[n].data[cidx[cn]].transpose() - daily_y) ** 2)
+                    tmp_act[cn] = np.nanmean((daily_data[n].data[cidx[cn]].transpose() - daily_y) ** 2)
 
                     # Shift the data by the difference between the
                     # monthly mean and the fit.
                     daily_data[n].data[cidx[cn]] += monthly_means[cn] - daily_y
 
-                daily_act[n] = ap.nanmean(np.sqrt(ap.nanmean(tmp_act)))
+                daily_act[n] = np.nanmean(np.sqrt(np.nanmean(tmp_act)))
 
         else:
             raise Exception("Unknown method")
@@ -974,7 +975,7 @@ class MagQDC(MagData):
                 # QDC must be zero-mean for baseline adjustment,
                 # correct any offset
                 for n in range(r.data.shape[0]):
-                    r.data[n] -= ap.nanmean(self.data[n])
+                    r.data[n] -= np.nanmean(self.data[n])
                 for d in np.unique(dt64.get_date(r.sample_start_time)):
                     bl = ap.load_data(
                         r.project, r.site, "MagData", d, d + np.timedelta64(1, "D"), channels=r.channels, archive=fit

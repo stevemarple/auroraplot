@@ -875,7 +875,7 @@ integration intv. : {self.integration_interval!r}
             sam_et = sam_st + cadence
 
             sample_time = dt64.mean(self.sample_start_time, self.sample_end_time)
-            d = np.ones([len(self.channels), len(sam_st)]) * ap.NaN
+            d = np.ones([len(self.channels), len(sam_st)]) * np.nan
             if self.integration_interval is not None:
                 assert not np.any(dt64.isnat(self.integration_interval)), "integration_interval must not contain NaT"
                 integ_intv = np.zeros([len(self.channels), len(sam_st)], dtype=self.integration_interval.dtype)
@@ -980,7 +980,7 @@ integration intv. : {self.integration_interval!r}
 
         if len(idx):
             sort = True
-            data = np.ones([num_channels, len(idx)]) * ap.NaN
+            data = np.ones([num_channels, len(idx)]) * np.nan
             if r.integration_interval is None:
                 ii = None
             else:
@@ -1023,7 +1023,7 @@ integration intv. : {self.integration_interval!r}
                         sample_end_time=r.sample_start_time[:1],
                         integration_interval=ii,
                         nominal_cadence=r.nominal_cadence,
-                        data=np.ones([num_channels, 1]) * ap.NaN,
+                        data=np.ones([num_channels, 1]) * np.nan,
                         units=r.units,
                         sort=False,
                     ),
@@ -1042,7 +1042,7 @@ integration intv. : {self.integration_interval!r}
                         sample_end_time=np.array([end_time]),
                         integration_interval=ii,
                         nominal_cadence=r.nominal_cadence,
-                        data=np.ones([num_channels, 1]) * ap.NaN,
+                        data=np.ones([num_channels, 1]) * np.nan,
                         units=r.units,
                         sort=False,
                     )
@@ -1060,7 +1060,7 @@ integration intv. : {self.integration_interval!r}
                     sample_end_time=np.array([end_time]),
                     integration_interval=ii,
                     nominal_cadence=r.nominal_cadence,
-                    data=np.ones([num_channels, 1]) * ap.NaN,
+                    data=np.ones([num_channels, 1]) * np.nan,
                     units=r.units,
                     sort=False,
                 )
@@ -1297,8 +1297,8 @@ integration intv. : {self.integration_interval!r}
                     N = np.count_nonzero(np.isfinite(data[n, idx]))
                     if not N:
                         continue
-                    mean = ap.nanmean(data[n, idx])
-                    std = ap.nanstd(data[n, idx])
+                    mean = np.nanmean(data[n, idx])
+                    std = np.nanstd(data[n, idx])
                     criterion = 1.0 / (2 * N)
                     d = np.abs(data[n, idx] - mean) / std
                     d /= 2.0**0.5
