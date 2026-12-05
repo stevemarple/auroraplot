@@ -1,10 +1,8 @@
 import copy
-from decimal import Decimal
-import os
 import logging
-
+import os
+from decimal import Decimal
 from urllib.request import urlopen
-from urllib.parse import urlparse
 
 import numpy as np
 
@@ -15,7 +13,6 @@ import auroraplot.dt64tools as dt64
 import auroraplot.magdata
 import auroraplot.tools
 from auroraplot.magdata import MagData
-from auroraplot.magdata import MagQDC
 from auroraplot.temperaturedata import TemperatureData
 from auroraplot.voltagedata import VoltageData
 

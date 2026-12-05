@@ -1,4 +1,5 @@
 import numpy as np
+import numpy.typing as npt
 
 
 class QdcAlgorithmBase:
@@ -27,7 +28,7 @@ class UpperEnvelope(QdcAlgorithmBase):
     def get_processing(self) -> str:
         return f"Created by UpperEnvelope, rows={self.rows}"
 
-    def process(self, data: list[np.ndarray]) -> np.ndarray:
+    def process(self, data: list[npt.NDArray]) -> np.ndarray:
         """
         Convert riometer data to a single quiet day curve
 
@@ -39,7 +40,8 @@ class UpperEnvelope(QdcAlgorithmBase):
         """
         # Combine into a 2D array and sort; Numpy sorts in ascending order, with NaNs last. Prefer descending order with
         # NaNs last. Use *= -1 to get the desired order with NaNs mixed with the smallest values.
-        combined_data: np.ndarray = np.array(data) * -1
+        combined_data: npt.NDArray = np.array(data)
+        combined_data *= -1
         combined_data.sort(axis=0)
         combined_data *= -1  # Restore the correct sign
         return np.nanmean(combined_data[self.rows, :], axis=0)

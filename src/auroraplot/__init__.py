@@ -76,13 +76,9 @@ colors = ["b", "g", "r"]
 
 
 def set_timezone(timezone: str = "UTC") -> None:
-    if "TZ" not in os.environ or os.environ["TZ"] != timezone:
-        # Try to force all times to be read as UTC
-        try:
-            os.environ["TZ"] = timezone
-            time.tzset()
-        except Exception as e:
-            logger.error(e)
+    # Force all times to be read as UTC
+    os.environ["TZ"] = timezone
+    time.tzset()
 
 
 def add_project(project_name, project_info) -> None:
@@ -175,12 +171,12 @@ def str_units_parts(
             log_mul = 1
 
         # Find matching prefix
-        for k in prefixes:
-            if prefixes[k] == log_mul:
+        for k, v in prefixes.items():
+            if v == log_mul:
                 prefix = k
                 break
         assert prefix is not None, "prefix should not be None"
-        multiplier = 10**log_mul
+        multiplier = 10 ** log_mul
     else:
         multiplier = 10 ** prefixes[prefix]
 
@@ -259,40 +255,40 @@ def get_projects():
 
 def get_project_info(project, info=None):
     if project not in projects:
-        raise KeyError("Unknown project (%s)" % project)
+        raise KeyError(f"Unknown project ({project})")
     if info is None:
         return projects[project]
     elif info not in projects[project]:
-        raise KeyError("Unknown info (%s)" % info)
+        raise KeyError(f"Unknown info ({info})")
     else:
         return projects[project][info]
 
 
 def get_sites(project):
     if project not in projects:
-        raise KeyError("Unknown project (%s)" % project)
+        raise KeyError(f"Unknown project ({project})")
     return projects[project]["sites"].keys()
 
 
 def has_site_info(project, site, info) -> bool:
     # Sanity checking
     if project not in projects:
-        raise KeyError("Unknown project (%s)" % project)
+        raise KeyError(f"Unknown project ({project})")
     elif site not in projects[project]["sites"]:
-        raise KeyError("Unknown site (%s)" % site)
+        raise KeyError(f"Unknown site ({site})")
     return info in projects[project]["sites"][site]
 
 
 def get_site_info(project: str, site: str, info: str | None = None):
     # Sanity checking
     if project not in projects:
-        raise KeyError("Unknown project (%s)" % project)
+        raise KeyError(f"Unknown project ({project})")
     elif site not in projects[project]["sites"]:
-        raise KeyError("Unknown site (%s)" % site)
+        raise KeyError(f"Unknown site ({site})")
     if info is None:
         return projects[project]["sites"][site]
     elif info not in projects[project]["sites"][site]:
-        raise KeyError("Unknown info (%s)" % info)
+        raise KeyError(f"Unknown site ({site})")
     else:
         return projects[project]["sites"][site][info]
 
@@ -322,7 +318,7 @@ def get_archives(project, site, data_type):
 
     site_info = get_site_info(project, site)
     if data_type not in site_info["data_types"]:
-        raise KeyError("Unknown data_type (%s)" % data_type)
+        raise KeyError(f"Unknown data_type ({data_type})")
 
     archive_names = []
     default_name = ""
@@ -526,7 +522,7 @@ def load_data(
         temp_file_name = None
 
         t2 = t + ad["duration"]
-        if hasattr(path, "__call__"):
+        if callable(path):
             # Function: call it with relevant information to get the path
             file_name = path(
                 t,
@@ -554,8 +550,8 @@ def load_data(
                     channels_lc=[c.lower() for c in channels],
                 ),
             )
-            assert isinstance(file_name, str)
 
+        assert isinstance(file_name, str)
         url_parts = urlparse(file_name)
         if url_parts.scheme in ("ftp", "http", "https"):
             if ad.get("cache_dir"):
@@ -609,7 +605,7 @@ def load_data(
                 gunzipped_file.close()
             except KeyboardInterrupt:
                 raise
-            except Exception:  # type: ignore[broad-exception]
+            except OSError:
                 if gunzipped_file:
                     gunzipped_file.close()
                     os.unlink(gunzipped_file.name)
@@ -756,7 +752,7 @@ def parse_project_site_list(p_s_list, sort=False, wantdict=False):
         for s in sites:
             if s not in sites_found[p]:
                 # Not seen this project/site before
-                assert s in get_sites(p), "Site %s/%s is not known" % (p, s)
+                assert s in get_sites(p), f"Site {p}/{s} is not known"
                 sites_found[p][s] = True
                 project_list.append(p)
                 site_list.append(s)
@@ -786,7 +782,7 @@ def parse_archive_selection(selection, defaults: dict | None = None):
     return r
 
 
-def download_url(url, prefix=__name__, temporary_file=True, dest=None):
+def download_url(url, prefix=__name__, temporary_file=True, dest=None) -> str | None:
     logger.info("downloading " + url)
     # For selected schemes attempt to insert authentication
     # data from .netrc
@@ -839,7 +835,7 @@ def download_url(url, prefix=__name__, temporary_file=True, dest=None):
         if temporary_file:
             # Have temporary file use the same suffix
             suffix = "".join(os.path.basename(url_parts.path).partition(".")[1:])
-            local_file = NamedTemporaryFile(prefix=prefix, suffix=suffix, delete=False)
+            local_file = NamedTemporaryFile(prefix=prefix, suffix=suffix, delete=False)  # noqa: SIM115
             logger.debug("saving to " + local_file.name)
             shutil.copyfileobj(url_file, local_file)
             local_file.close()

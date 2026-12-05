@@ -3,10 +3,11 @@ from __future__ import annotations
 import copy
 import logging
 import math
-from typing import Optional, Tuple
+from typing import Literal
 
 import matplotlib.pyplot as plt
 import numpy as np
+import numpy.typing as npt
 import scipy.interpolate
 
 import auroraplot as ap
@@ -80,7 +81,7 @@ def load_qdc(
 
     for n in range(tries):
         try:
-            if hasattr(path, "__call__"):
+            if callable(path):
                 # Function: call it with relevant information to get the path
                 file_name = path(t, project=project, site=site, data_type=data_type, archive=archive, channels=channels)
             else:
@@ -168,14 +169,14 @@ class RioData(Data):
         qdc_load_et = qdc_load_st + qdc_create_duration
         return qdc_t, qdc_load_st, qdc_load_et
 
-    def data_description(self):
+    def data_description(self) -> Literal["Riometer data"]:
         return "Riometer data"
 
     def assert_valid(self):
-        Data.assert_valid(self)
+        super().assert_valid()
         self.get_site_info("beams")
 
-    def get_beam_index(self, channels: list[str] = None):
+    def get_beam_index(self, channels: list[str] | None = None):
         """Get the index into the site's beams list for the channels in this object"""
         if channels is None:
             channels = self.channels
@@ -426,39 +427,39 @@ class RioPower(RioData):
 class RioAbs(RioData):
     """Class to manipulate and display riometer absorption data."""
 
-    def __init__(
-        self,
-        project=None,
-        site=None,
-        channels=None,
-        start_time=None,
-        end_time=None,
-        sample_start_time=np.array([], dtype="datetime64[s]"),
-        sample_end_time=np.array([], dtype="datetime64[s]"),
-        integration_interval=None,
-        nominal_cadence=None,
-        data=None,
-        units=None,
-        sort=None,
-        processing=None,
-    ):
-        super().__init__(
-            project=project,
-            site=site,
-            channels=channels,
-            start_time=start_time,
-            end_time=end_time,
-            sample_start_time=sample_start_time,
-            sample_end_time=sample_end_time,
-            integration_interval=integration_interval,
-            nominal_cadence=nominal_cadence,
-            data=data,
-            units=units,
-            sort=sort,
-            processing=processing,
-        )
+    # def __init__(
+    #     self,
+    #     project=None,
+    #     site=None,
+    #     channels=None,
+    #     start_time=None,
+    #     end_time=None,
+    #     sample_start_time=np.array([], dtype="datetime64[s]"),
+    #     sample_end_time=np.array([], dtype="datetime64[s]"),
+    #     integration_interval=None,
+    #     nominal_cadence=None,
+    #     data=None,
+    #     units=None,
+    #     sort=None,
+    #     processing=None,
+    # ):
+    #     super().__init__(
+    #         project=project,
+    #         site=site,
+    #         channels=channels,
+    #         start_time=start_time,
+    #         end_time=end_time,
+    #         sample_start_time=sample_start_time,
+    #         sample_end_time=sample_end_time,
+    #         integration_interval=integration_interval,
+    #         nominal_cadence=nominal_cadence,
+    #         data=data,
+    #         units=units,
+    #         sort=sort,
+    #         processing=processing,
+    #     )
 
-    def data_description(self):
+    def data_description(self) -> Literal["Riometer absorption"]:
         return "Riometer absorption"
 
 

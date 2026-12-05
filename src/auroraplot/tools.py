@@ -2,25 +2,31 @@ import copy
 import logging
 import os
 import tempfile
+from collections.abc import Callable
 
 import numpy as np
-import scipy.signal
+import numpy.typing as npt
 
 import auroraplot as ap
 
 logger = logging.getLogger(__name__)
 
 
-class NthLargest(object):
+class IterationError(RuntimeError):
+    pass
+
+
+class NthLargest:
     """
     Class to calculate the Nth largest value from a numpy array-like
     value. If 'smallest' is True then calculate the Nth smallest.
     """
 
-    def __init__(self, n, smallest=False):
+    def __init__(self, n: int, smallest: bool = False):
         self.n = n
         self.smallest = smallest
 
+    # pyrefly: ignore[unused-parameter]
     def __call__(self, a, weights=None):
         """
         Calculate the largest (or smallest value). An optional
@@ -111,7 +117,7 @@ def atomic_symlink(src, dst):
         tmp = tempfile.mktemp(dir=dst_dir)
         os.symlink(src, tmp)
         os.rename(tmp, dst)
-    except Exception as e:
+    except Exception:
         if tmp and os.path.exists(tmp):
             os.remove(tmp)
         raise
@@ -131,8 +137,16 @@ def minimise_sign_error(a, b):
     return imbalance, True
 
 
-def fit_data(data, ref_data, err_func=None, tolerance=None, max_iterations=50, full_output=False, plot_fit=False):
-
+def fit_data(
+        data,
+        ref_data,
+        err_func: Callable[[npt.NDArray, npt.NDArray], tuple[npt.NDArray, bool]],
+        tolerance=None,
+        max_iterations: int = 50,
+        full_output: bool = False,
+        # pyrefly: ignore[unused-parameter]
+        plot_fit: bool = False,
+):
     # Assume datasets are aligned in time already
     assert not np.all(np.logical_or(np.isnan(data), np.isnan(ref_data))), "No common samples which are not NaN"
 
@@ -192,7 +206,7 @@ def fit_data(data, ref_data, err_func=None, tolerance=None, max_iterations=50, f
                     # The errors are equal? Could loop, trying a
                     # bigger step size, say for 10 times. Seems
                     # unlikely.
-                    raise Exception("Cannot find direction to iterate")
+                    raise IterationError("Cannot find direction to iterate")
 
             if test_error > 0:
                 # Too high, go halfway between test_data and data2
@@ -203,12 +217,9 @@ def fit_data(data, ref_data, err_func=None, tolerance=None, max_iterations=50, f
                 e2 = test_error
 
         if iterations >= max_iterations:
-            mesg = (
-                "No solution after %(max_iterations)d iterations, "
-                + "tolerance: %(tolerance)g, "
-                + "difference: %(difference)g, "
-            ) % locals()
-            raise Exception(mesg)
+            raise IterationError(
+                f"No solution after {max_iterations} iterations; tolerance: {tolerance}; difference: {difference}"
+            )
 
     if full_output:
         stats = {
@@ -223,7 +234,13 @@ def fit_data(data, ref_data, err_func=None, tolerance=None, max_iterations=50, f
         return test_data
 
 
-def savitzky_golay(y, window_size, order, deriv=0, rate=1):
+def savitzky_golay(
+    y,
+    window_size: int,
+    order: int,
+    deriv: int = 0,
+    rate: int = 1,
+):
     # Savitzky-Golay filter, from Scipy cookbook,
     # https://wiki.scipy.org/Cookbook/SavitzkyGolay
     r"""Smooth (and optionally differentiate) data with a Savitzky-Golay filter.
@@ -273,22 +290,22 @@ def savitzky_golay(y, window_size, order, deriv=0, rate=1):
        W.H. Press, S.A. Teukolsky, W.T. Vetterling, B.P. Flannery
        Cambridge University Press ISBN-13: 9780521880688
     """
-    import numpy as np
     from math import factorial
 
-    try:
-        window_size = np.abs(np.int(window_size))
-        order = np.abs(np.int(order))
-    except ValueError as msg:
-        raise ValueError("window_size and order have to be of type int")
-    if window_size % 2 != 1 or window_size < 1:
-        raise TypeError("window_size size must be a positive odd number")
+    import numpy as np
+
+    if order < 0:
+        raise ValueError("order must be a positive integer")
+    if window_size < 3 or window_size % 2 == 0:
+        raise ValueError("window_size must be a positive odd integer larger than 1")
     if window_size < order + 2:
-        raise TypeError("window_size is too small for the polynomials order")
+        raise ValueError("window_size is too small for the polynomial order")
+
     order_range = range(order + 1)
     half_window = (window_size - 1) // 2
     # precompute coefficients
-    b = np.mat([[k**i for i in order_range] for k in range(-half_window, half_window + 1)])
+    b = np.asmatrix([[k**i for i in order_range] for k in range(-half_window, half_window + 1)])
+    # pyrefly: ignore[missing-attribute]
     m = np.linalg.pinv(b).A[deriv] * rate**deriv * factorial(deriv)
     # pad the signal at the extremes with
     # values taken from the signal itself
@@ -372,7 +389,7 @@ def change_load_data_paths(
         if orig_archive not in ap.projects[project]["sites"][site]["data_types"][data_type]:
             # Keep a copy of the original
             ap.projects[project]["sites"][site]["data_types"][data_type][orig_archive] = copy.deepcopy(archive_data)
-        if not hasattr(archive_data["path"], "__call__"):
+        if not callable(archive_data["path"]):
             archive_data["path"] = replace(archive_data["path"], project, site, data_type, archive)
 
     walk_data_archives(callback, project, site_list=site_list, data_type_list=data_type_list, archive_list=archive_list)

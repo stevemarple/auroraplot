@@ -2,6 +2,7 @@ import copy
 import logging
 import os
 import pickle
+import re
 import traceback
 from collections.abc import Iterable
 from typing import Any, Protocol, Self
@@ -493,7 +494,7 @@ integration intv. : {self.integration_interval!r}
 
         return r
 
-    def data_description(self):
+    def data_description(self) -> str:
         return "Data"
 
     def get_project(self) -> str:
@@ -532,9 +533,7 @@ integration intv. : {self.integration_interval!r}
     def get_processing(self):
         return self.processing
 
-    def assert_valid(self):
-        import re
-
+    def assert_valid(self) -> None:
         try:
             for n in (
                 "project",
@@ -588,7 +587,6 @@ integration intv. : {self.integration_interval!r}
             logger.debug(traceback.format_exc())
             raise
 
-        return True
 
     def get_channel_index(self, channels):
         """
@@ -752,6 +750,7 @@ integration intv. : {self.integration_interval!r}
         end_time: np.datetime64 | None = None,
         time_units=None,
         add_legend: bool | None = None,
+        show_grid: bool | None = None,
         **kwargs,
     ):
 
@@ -816,6 +815,7 @@ integration intv. : {self.integration_interval!r}
             )
 
         first_axes = None
+        all_axes: set[mpl_ax.Axes] = set()
         r = []
         for n in range(len(channels)):
             if axes is not None:
@@ -826,6 +826,7 @@ integration intv. : {self.integration_interval!r}
                 ax: mpl_ax.Axes = plt.subplot(subplot2[n], sharex=first_axes)  # type: ignore[unresolved-references]
             else:
                 ax = plt.gca()
+            all_axes.add(ax)
             ax.yaxis.set_major_formatter(mpl_ticker.ScalarFormatter(useOffset=False))
             cidx = chan_tup.index(channels[n])
             u = ap.str_units_parts(
@@ -856,7 +857,7 @@ integration intv. : {self.integration_interval!r}
             lh = plt.legend()
             lh.get_frame().set_alpha(0.6)
             # Label Y axis
-            plt.ylabel(str(self.data_description()) + bracket_units(cu["fmtunit"]))
+            plt.ylabel(self.data_description() + bracket_units(cu["fmtunit"]))
 
         if new_figure and first_axes is not None:
             # Add title
@@ -868,6 +869,9 @@ integration intv. : {self.integration_interval!r}
                 plt.title(title)
             # plt.subplots_adjust(top=0.85)
 
+        if show_grid is not None:
+            for h in all_axes:
+                h.grid(show_grid)
         return r
 
     def get_cadence(self):

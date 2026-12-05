@@ -1,8 +1,9 @@
-import cachetools
 import operator
 
+import cachetools
 
-class CachedFunc(object):
+
+class CachedFunc:
     """Class to cache function return values (memoize).
 
     An object of this class can cache function return values using
@@ -12,7 +13,7 @@ class CachedFunc(object):
     as the original function that was passed to the class constructor.
     """
 
-    def __init__(self, func, cache_class=cachetools.LRUCache, **kwargs):
+    def __init__(self, func, cache_class: type[cachetools.LRUCache] = cachetools.LRUCache, **kwargs) -> None:
         self.cache = cache_class(**kwargs)
         self.func = func
 
