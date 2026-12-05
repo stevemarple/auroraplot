@@ -9,9 +9,10 @@ description = "Analyze and plot space weather datasets"
 readme = "README.md"
 requires-python = ">= 3.11"
 dependencies = [
+    "cachetools >= 8.0.5",
     "ipython >= 9.19.1",
     "matplotlib >= 3.6.3",
-    "numpy >= 2.4.2",
+    "numpy >= 2.5.5",
     "requests >= 2.33.0",
     "scipy >= 1.17.1",
     "urllib3 >= 1.26.12",
@@ -22,6 +23,15 @@ classifiers = [
 ]
 license = "MIT"
 license-files = ["LICEN[CS]E*"]
+
+[project.optional-dependencies]
+dev = [
+    "coverage >= 7.17.6",
+    "matplotlib-stubs >= 0.3.11",
+    "pyrefly >= 1.5.0",
+    "ruff >= 0.17.6",
+    "scipy-stubs >= 1.18.1",
+]
 
 [project.scripts]
 cache_data = "auroraplot.scripts.cache_data:main"
@@ -81,6 +91,14 @@ packages = [
 
 [tool.hatch.version]
 source = "versioningit"
+
+ [tool.pyrefly]
+project-excludes = [
+    "*.pynb,"
+]
+
+[tool.ruff]
+line-length = 120
 
 [tool.versioningit]
 

@@ -5,20 +5,16 @@ import builtins
 import datetime
 import logging
 import math
-import os
 import re
-import unittest
-from typing import List, overload, Optional, Tuple, Union
+from typing import Literal, overload
 
+import matplotlib.pyplot as plt
 import numpy
 import numpy as np
 import numpy.typing as npt
+from matplotlib import patches
+from matplotlib.ticker import Formatter, Locator
 from numpy.typing import NDArray
-import matplotlib
-import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-from matplotlib.ticker import Locator
-from matplotlib.ticker import Formatter
 
 import auroraplot as ap
 from auroraplot.decorators import deprecated
@@ -49,25 +45,33 @@ multipliers = {
 log10_to_unit = {-18: "as", -15: "fs", -12: "ps", -9: "ns", -6: "us", -3: "ms", 0: "s"}
 
 
-def wrap_day(ts: Union[np.timedelta64, np.ndarray]) -> Union[np.timedelta64, np.ndarray]:
+def wrap_day(ts: np.timedelta64 | np.ndarray) -> np.timedelta64 | np.ndarray:
     """Wrap timedelta24 into 0 to 24 hours"""
-    return ts - np.floor((ts / np.timedelta64(1, "D"))) * np.timedelta64(1, "D")
+    return ts - np.floor(ts / np.timedelta64(1, "D")) * np.timedelta64(1, "D")
 
 
-def get_time_type(t):
-    s = t.dtype.name
-    return s[: s.rindex("[")]
+def get_time_type(t: np.datetime64 | np.timedelta64 | np.ndarray) -> Literal["datetime64", "timedelta64"]:
+    if isinstance(t, np.datetime64):
+        return "datetime64"
+    elif isinstance(t, np.timedelta64):
+        return "timedelta64"
+    elif isinstance(t, np.ndarray):
+        if t.dtype.name.startswith("datetime64"):
+            return "datetime64"
+        elif t.dtype.name.startswith("timedelta64"):
+            return "timedelta64"
+    raise TypeError(f"No valid time type for type {type(t)}")
 
 
-def get_units(t):
+def get_units(t: np.datetime64 | np.timedelta64 | npt.NDArray) -> str:
     # assert isinstance(t, (np.datetime64, np.timedelta64)), \
     #    'Must be of type numpy.datetime64 or numpy.timedelta64'
-    match = re.search(r"\[([^]]+)\]", t.dtype.str)
+    match = re.search(r"\[([^]]+)]", t.dtype.str)
     assert match is not None, f"Failed to parse units in numpy.datetime64 type: {t.dtype.str}"
     return match.groups()[0]
 
 
-def smallest_unit(a):
+def smallest_unit(a: list[str | np.datetime64 | np.timedelta64 | npt.NDArray]) -> str:
     i = None
     for u in a:
         if u is None:
@@ -82,21 +86,44 @@ def smallest_unit(a):
             i = idx
         else:
             i = min(i, idx)
-    if i is not None:
-        return time_units[i]
-    else:
-        return None
+    assert i is not None
+    return time_units[i]
 
 
-def astype(t, units=None, time_type=None):
+@overload
+def astype(
+    t: np.datetime64 | np.timedelta64,
+    units: str | np.datetime64 | np.timedelta64 | npt.NDArray | None = None,
+    time_type: str | type | None = None,
+) -> np.datetime64 | np.timedelta64:
+    pass
+
+@overload
+def astype(
+    t: npt.NDArray,
+    units: str | np.datetime64 | np.timedelta64 | npt.NDArray | None = None,
+    time_type: str | type | None = None,
+) -> npt.NDArray:
+    pass
+
+def astype(
+    t: np.datetime64 | np.timedelta64 | npt.NDArray,
+    units: str | np.datetime64 | np.timedelta64 | npt.NDArray | None = None,
+    time_type: str | type | None = None,
+) -> np.datetime64 | np.timedelta64 | npt.NDArray:
     if units is None:
         units = get_units(t)
     elif not isinstance(units, str):
         units = get_units(units)
     if time_type is None:
         time_type = get_time_type(t)
-    elif not isinstance(time_type, str):
-        time_type = get_time_type(time_type)
+    if isinstance(time_type, type):
+        if time_type is np.datetime64:
+            time_type = "datetime64"
+        elif time_type is np.timedelta64:
+            time_type = "timedelta64"
+        else:
+            raise TypeError(f"no time type associated with type {time_type}")
     return t.astype(time_type + "[" + units + "]")
 
 
@@ -155,7 +182,7 @@ def from_ymd(year, month, day):
 
 
 @deprecated(from_ymd)
-def from_YMD(year, month, day):  # noqa
+def from_YMD(year, month, day):
     return from_ymd(year, month, day)
 
 
@@ -223,7 +250,7 @@ def dt64_to(t, to_unit, returnfloat=False):
             return t.astype("int64") / int(np.round(to_mul / from_mul))
 
 
-def to_str(t: Union[np.datetime64, np.timedelta64]) -> str:
+def to_str(t: np.datetime64 | np.timedelta64) -> str:
     if isinstance(t, np.datetime64):
         if get_units(t) in ["D", "W", "M", "Y"]:
             return strftime(t, "%Y-%m-%d")
@@ -275,11 +302,11 @@ def get_utc_days(st, et):
         t1 = t2
 
 
-def get_date(t: Union[np.datetime64, np.ndarray]) -> Union[np.datetime64, np.ndarray]:
+def get_date(t: np.datetime64 | np.ndarray) -> np.datetime64 | np.ndarray:
     return t.astype("<M8[D]")
 
 
-def get_time_of_day(t: Union[np.datetime64, np.ndarray]) -> Union[np.datetime64, np.ndarray]:
+def get_time_of_day(t: np.datetime64 | np.ndarray) -> np.datetime64 | np.ndarray:
     # td64_units = t.dtype.str.lower()  # timedelta64 equivalent units
     # print(f'td64_units: {td64_units}')
     # d = np.timedelta64(24, 'h').astype(td64_units).astype('int64')
@@ -364,7 +391,7 @@ def get_start_of_next_month(a):
     return get_start_of_month(get_start_of_month(a) + np.timedelta64(32, "D"))
 
 
-def is_leap_year(t: Union[numpy.datetime64, int]) -> bool:
+def is_leap_year(t: numpy.datetime64 | int) -> bool:
     if isinstance(t, numpy.datetime64):
         if isnat(t):
             raise ValueError("time is not valid")
@@ -381,7 +408,7 @@ def is_leap_year(t: Union[numpy.datetime64, int]) -> bool:
         raise TypeError(f"Expected numpy.datetime64 or integer, received {type(t).__name__} instead")
 
 
-def get_days_in_year(t: Union[numpy.datetime64, int]) -> int:
+def get_days_in_year(t: numpy.datetime64 | int) -> int:
     return 366 if is_leap_year(t) else 365
 
 
@@ -689,7 +716,6 @@ def plot_dt64(
     y_time_fmt=None,
     x_time_epoch=None,
     y_time_epoch=None,
-    #
     **kwargs,
 ):
     if axes is None:
@@ -784,7 +810,7 @@ def get_ratio_solar_to_sidereal_day() -> float:
     return 1.00273790935
 
 
-def get_sidereal_day(units: Union[str, np.datetime64, np.timedelta64] = "s") -> numpy.timedelta64:
+def get_sidereal_day(units: str | np.datetime64 | np.timedelta64 = "s") -> numpy.timedelta64:
     """Get the length of a sideral day"""
 
     if isinstance(units, (np.datetime64, np.timedelta64)):
@@ -793,7 +819,7 @@ def get_sidereal_day(units: Union[str, np.datetime64, np.timedelta64] = "s") -> 
     return sd.astype(np.timedelta64(0, units))
 
 
-def julian_date(t: Union[np.datetime64, np.ndarray]) -> Union[float, np.ndarray]:
+def julian_date(t: np.datetime64 | np.ndarray) -> float | np.ndarray:
     """Convert to Julian date"""
 
     # Julian date starts 12:00:00 1/1/4713 BC and is Julian day 0.
@@ -806,7 +832,7 @@ def julian_date(t: Union[np.datetime64, np.ndarray]) -> Union[float, np.ndarray]
     return (epoch_in_jd + since_epoch) / np.timedelta64(1, "D")
 
 
-def get_unix_day_number(t: Union[np.datetime64, np.ndarray]) -> Union[int, np.ndarray]:
+def get_unix_day_number(t: np.datetime64 | np.ndarray) -> int | np.ndarray:
     """Get the day number since the Unix epoch (1970-01-01)"""
     return (t - epoch64_day) // np.timedelta64(1, "D")
 
@@ -848,7 +874,7 @@ def utc_to_lmst(t: np.datetime64, longitude_deg: float) -> np.timedelta64:
 
 
 @overload
-def utc_to_lmst(t: NDArray[np.datetime64], longitude_deg: Union[float, NDArray[np.float64]]) -> NDArray[np.timedelta64]:
+def utc_to_lmst(t: NDArray[np.datetime64], longitude_deg: float | NDArray[np.float64]) -> NDArray[np.timedelta64]:
     pass
 
 
@@ -890,10 +916,10 @@ def utc_to_lmst(t, longitude_deg):
 
 
 def lmst_to_utc(
-    lmst: Union[np.timedelta64, np.ndarray],
-    longitude_deg: Union[float, np.ndarray],
-    d: Union[np.datetime64, np.ndarray],
-) -> Union[np.datetime64, np.ndarray]:
+    lmst: np.timedelta64 | np.ndarray,
+    longitude_deg: float | np.ndarray,
+    d: np.datetime64 | np.ndarray,
+) -> np.datetime64 | np.ndarray:
     """Convert local mean sidereal time to in UTC"""
 
     #  From "The Astronomical Almanac 1996, p B6, B7"
@@ -929,11 +955,11 @@ def lmst_to_utc(
 
 
 def get_sidereal_time_offset(
-    t: Union[np.datetime64, np.ndarray],
+    t: np.datetime64 | np.ndarray,
     longitude_deg: float,
-    st: Optional[Union[np.datetime64, np.ndarray]] = None,
+    st: np.datetime64 | np.ndarray | None = None,
     units: str = "ms",
-) -> Union[Union[np.timedelta64, np.ndarray], Tuple[Union[np.timedelta64, np.ndarray], Union[int, np.ndarray]]]:
+) -> np.timedelta64 | np.ndarray | tuple[np.timedelta64 | np.ndarray, int | np.ndarray]:
     """Get the sidereal time offset from UTC"""
 
     sidereal_day = get_sidereal_day(units)
@@ -976,7 +1002,7 @@ def get_sidereal_time_offset(
         return r
 
 
-class Dt64ToolsData(object):
+class Dt64ToolsData:
     def __init__(self, units, type, epoch):
         self.units = units
         self.type = type
@@ -1136,8 +1162,7 @@ class Datetime64Locator(Locator):
         # time occurs relative to leap years.
 
         ival_log10 = int(math.log10(approx_ival_y) - 1)
-        if ival_log10 < 0:
-            ival_log10 = 0
+        ival_log10 = max(ival_log10, 0)
         years = np.array([1, 2, 4, 5], dtype=int) * (10**ival_log10)
 
         # Years are not regularly spaced so check the preliminary
@@ -1329,33 +1354,33 @@ def _strftime_dt64(t, fstr, customspec=None):
                 s += month_name[get_month(t) - 1]
 
             elif fstr[i] == "d":  # day [dd]
-                s += "{0:02d}".format(int(get_day_of_month(t)))
+                s += f"{int(get_day_of_month(t)):02d}"
             elif fstr[i] == "H":  # hour [hh]
-                s += "{0:02d}".format(int(get_hour(t)))
+                s += f"{int(get_hour(t)):02d}"
             elif fstr[i] == "I":  # hour (12h format) [hh]
                 h = int(get_hour(t))
                 if h > 12:
                     h -= 12
-                s += "{0:02d}".format(h)
+                s += f"{h:02d}"
             elif fstr[i] == "j":  # day of year [jjj]
-                s += "{0:03d}".format(int(get_day_of_year(t)))
-            elif fstr[i] == "m":  #
-                s += "{0:02d}".format(int(get_month(t)))
-            elif fstr[i] == "M":  #
-                s += "{0:02d}".format(int(get_minute(t)))
+                s += f"{int(get_day_of_year(t)):03d}"
+            elif fstr[i] == "m":
+                s += f"{int(get_month(t)):02d}"
+            elif fstr[i] == "M":
+                s += f"{int(get_minute(t)):02d}"
             elif fstr[i] == "q":  # quarter (of year)
-                s += "{0:01d}".format(int(get_month(t)) // 4 + 1)
+                s += f"{int(get_month(t)) // 4 + 1:01d}"
             elif fstr[i] == "s":  # seconds since unix epoch
                 s += "{0:d}".format(int(dt64_to(t, "s")))
             elif fstr[i] == "S":  # seconds [ss]
-                s += "{0:02d}".format(int(get_second(t)))
+                s += f"{int(get_second(t)):02d}"
             # extension
             elif fstr[i] == "t":  # st, nd, rd or th day number suffix
                 s += num_suffix[get_day_of_month(t)]
             elif fstr[i] == "y":  # year [yy]
-                s += "{0:02d}".format(int((get_year(t)) % 100))
+                s += f"{int((get_year(t)) % 100):02d}"
             elif fstr[i] == "Y":  # year [YYYY]
-                s += "{0:04d}".format(int(get_year(t)))
+                s += f"{int(get_year(t)):04d}"
             # extension
             elif fstr[i] == "#":  # milliseconds
                 s += "{0:03d}".format(int(np.round(np.mod(dt64_to(t, "ms", returnfloat=True), 1000))))
@@ -1398,19 +1423,19 @@ def _strftime_td64(td, fstr, customspec=None):
                 s += "%"
 
             elif fstr[i] == "d":  # number of whole days
-                s += "{0:d}".format(int(td2.days))
+                s += f"{int(td2.days):d}"
             elif fstr[i] == "H":  # hour [hh]
-                s += "{0:02d}".format(int(td2.seconds / 3600))
-            elif fstr[i] == "M":  #
-                s += "{0:02d}".format(int(np.mod(td2.seconds / 60, 60)))
+                s += f"{int(td2.seconds / 3600):02d}"
+            elif fstr[i] == "M":
+                s += f"{int(np.mod(td2.seconds / 60, 60)):02d}"
             elif fstr[i] == "s":  # total number of seconds
-                s += "{0:d}".format(int(td2.total_seconds()))
+                s += f"{int(td2.total_seconds()):d}"
             elif fstr[i] == "S":  # seconds [ss]
-                s += "{0:02d}".format(int(np.mod(td2.seconds, 60)))
+                s += f"{int(np.mod(td2.seconds, 60)):02d}"
             # extension
             elif fstr[i] == "#":  # milliseconds
                 # Use np.round to get rounding to even number
-                s += "{0:03d}".format(int(np.round(td2.microseconds / 1000.0)))
+                s += f"{int(np.round(td2.microseconds / 1000.0)):03d}"
             else:
                 logger.warning("Unknown format specifier: " + fstr[i])
                 replacements.pop()

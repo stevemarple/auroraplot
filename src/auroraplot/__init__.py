@@ -15,7 +15,7 @@ import traceback
 import warnings
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Union
+from typing import Any
 from urllib.parse import urlparse, urlunparse
 from urllib.request import urlopen
 
@@ -103,7 +103,7 @@ def add_project(project_name, project_info) -> None:
         auroraplot_custom.add_project_hook(project_name=project_name)
 
 
-def str_units(
+def str_units_parts(
     val: float | decimal.Decimal,
     unit: str | None,
     prefix: str | None = None,
@@ -111,8 +111,7 @@ def str_units(
     degrees_dir: tuple[str, str] | None = None,
     fmt: str = "%(adj)g%(sep)s%(prefix)s%(unit)s%(dir)s",
     want_ascii: bool = True,
-    want_str: bool = True,
-):
+) -> dict[str, Any]:
     """Return a string formatted with its units
     val: data value
     unit: SI or other unit
@@ -121,7 +120,6 @@ def str_units(
     degrees_dir: direction indicator for degrees, length 2 iterable eg, ['N', 'S']
     fmt: format specifier
     want_ascii: if true use u as prefix for micro
-    want_str: if true return the formatted string, else return dict of info
     """
 
     is_degrees = unit in ("deg", "degrees", "\N{DEGREE SIGN}", "°")
@@ -212,16 +210,35 @@ def str_units(
         "mul": multiplier,
         "dir": direction,
         "adj": adj,
+        "fmt": fmt,
+        "fmtunit": prefix,
     }
-    if want_str:
-        return fmt % d
-    else:
-        d["fmt"] = fmt
-        d["str"] = fmt % d
-        d["fmtunit"] = d["prefix"]
-        if unit:
-            d["fmtunit"] = f"{d['fmtunit']}{unit}"
-        return d
+    if unit:
+        d["fmtunit"] = f"{d['fmtunit']}{unit}"
+
+    d["str"] = fmt % d
+    return d
+
+
+def str_units(
+    val: float | decimal.Decimal,
+    unit: str | None,
+    prefix: str | None = None,
+    sep: str | None = None,
+    degrees_dir: tuple[str, str] | None = None,
+    fmt: str = "%(adj)g%(sep)s%(prefix)s%(unit)s%(dir)s",
+    want_ascii: bool = True,
+) -> str:
+    """Return a string formatted with its units
+    val: data value
+    unit: SI or other unit
+    prefix: standard prefix to use with unit, or None for automatic selection
+    sep: separator, ' ' unless units are degrees when it is empty
+    degrees_dir: direction indicator for degrees, length 2 iterable eg, ['N', 'S']
+    fmt: format specifier
+    want_ascii: if true use u as prefix for micro
+    """
+    return str_units_parts(val, unit, prefix, sep, degrees_dir, fmt, want_ascii)["str"]
 
 
 def format_project_site(project, site):
@@ -358,12 +375,12 @@ def get_archive_info(project, site, data_type, archive=None):
     """
     # Sanity checking
     if project not in projects:
-        raise Exception("Unknown project (%s)" % project)
+        raise ValueError(f"Unknown project ({project})")
     elif site not in projects[project]["sites"]:
-        raise Exception("Unknown site (%s)" % site)
+        raise ValueError(f"Unknown site ({site})")
     site_info = get_site_info(project, site)
     if data_type not in site_info["data_types"]:
-        raise ValueError("Unknown data_type (%s)" % data_type)
+        raise ValueError(f"Unknown data_type ({data_type})")
 
     if archive is None or archive == "default":
         if len(site_info["data_types"][data_type]) == 1:
@@ -459,8 +476,8 @@ def load_data(
     """
     archive, ad = get_archive_info(project, site, data_type, archive=archive)
     cad_units = dt64.get_units(ad["nominal_cadence"])
-    start_time = start_time.astype("datetime64[%s]" % cad_units)
-    end_time = end_time.astype("datetime64[%s]" % cad_units)
+    start_time = start_time.astype(f"datetime64[{cad_units}]")
+    end_time = end_time.astype(f"datetime64[{cad_units}]")
 
     if channels is None:
         channels = ad["channels"]
@@ -468,12 +485,12 @@ def load_data(
         # Could be as single channel name or a list of channels
         if isinstance(channels, str):
             if channels not in ad["channels"]:
-                raise Exception("Unknown channel")
+                raise ValueError(f"Unknown channel {channels}")
             channels = [channels]
         else:
             for c in channels:
                 if c not in ad["channels"]:
-                    raise Exception("Unknown channel")
+                    raise ValueError(f"Unknown channel {c}")
 
     if path is None:
         path = ad["path"]
@@ -726,7 +743,7 @@ def parse_project_site_list(p_s_list, sort=False, wantdict=False):
                 importlib.import_module("auroraplot.datasets." + p.lower())
             finally:
                 if p not in projects:
-                    raise Exception("Project %s is not known" % p)
+                    raise ValueError(f"Project {p} is not known")
 
         if m.groups()[2] is None:
             # Given just 'PROJECT'

@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 
-import numpy as np
-from pathlib import Path
 import sys
-from typing import Union
 import unittest
+from pathlib import Path
+
+import numpy as np
 
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -19,6 +19,7 @@ from auroraplot.dt64tools import (
     get_sidereal_day,
     get_sidereal_time_offset,
     get_time_of_day,
+    get_time_type,
     gmst,
     lmst_to_utc,
     strftime,
@@ -26,44 +27,46 @@ from auroraplot.dt64tools import (
     to_ydhms,
     utc_to_lmst,
     wrap_day,
-)  # noqa
+)
 
 
 class TestDt64tools(unittest.TestCase):
-    test_dates_list = [
+    test_dates_list = (
         np.datetime64("1970-01-01"),
         np.datetime64("1970-01-02"),
         np.datetime64("1996-01-01"),
         np.datetime64("2000-07-14"),
         np.datetime64("2000-07-14T14:00:00"),
         np.datetime64("2030-01-01T12:34:56"),
-    ]
+    )
     test_dates_array = np.zeros_like(test_dates_list)
     test_dates_array[:] = test_dates_list
-    test_timedeltas_list = [
+    test_timedeltas_list = (
         np.timedelta64(1, "s"),
         np.timedelta64(1, "m") + np.timedelta64(10, "ms"),
         np.timedelta64(1, "h") + np.timedelta64(5, "s"),
         np.timedelta64(1, "D") + np.timedelta64(12, "h"),
-    ]
-    test_timedeltas_with_years_list = [
+    )
+    test_timedeltas_with_years_list = (
         np.timedelta64(1, "s"),
         np.timedelta64(1, "m") + np.timedelta64(10, "ms"),
         np.timedelta64(1, "h") + np.timedelta64(5, "s"),
         np.timedelta64(1, "D") + np.timedelta64(12, "h"),
         np.timedelta64(1, "Y"),
         np.timedelta64(10, "Y"),
-    ]
+    )
 
     @staticmethod
     def assertSimilarTimes(
-        a: Union[np.datetime64, np.timedelta64],
-        b: Union[np.datetime64, np.timedelta64],
-        tol=np.timedelta64(1, "s"),
-        msg: str = None,
+        a: np.datetime64 | np.timedelta64,
+        b: np.datetime64 | np.timedelta64,
+        tol: np.timedelta64 | None = None,
+        msg: str | None = None,
     ) -> None:
-        # assert isinstance(a, type(b)) and isinstance(b, type(a)), f'types are different ({type(a).__name} and {type(b).__name})'
-        diff = a - b if a > b else b - a
+        assert isinstance(a, type(b)) and isinstance(b, type(a)), f"types are different ({type(a).__name__} and {type(b).__name__})"
+        if tol is None:
+            tol = np.timedelta64(1, "s")
+        diff: np.timedelta64 = a - b if a > b else b - a  # type: ignore[unsupported-operator]
         diff_str = strftime(diff, "%dD %Hh %Mm %S.%#s")
         s = f"values are too different ({a} and {b} = {diff_str}."
         if msg is not None:
@@ -302,6 +305,14 @@ class TestDt64tools(unittest.TestCase):
             expected_diff[np.diff(sid_day_num) < 0] = -get_sidereal_day("ms") + t_offsets_step
             self.assertTrue(np.all(np.diff(sidt_offsets) == expected_diff))
 
+    def test_get_time_type(self) -> None:
+        dt = np.array([0, 1577836800], dtype="datetime64[s]")
+        td = np.array([0, 86400], dtype="timedelta64[s]")
+        self.assertEqual("datetime64", get_time_type(np.datetime64("1970-01-01T00:00:00")))
+        self.assertEqual("timedelta64", get_time_type(np.timedelta64(10, "h")))
+        self.assertEqual("datetime64", get_time_type(dt))
+        self.assertEqual("timedelta64", get_time_type(td))
+        self.assertRaises(TypeError, get_time_type, None)
 
 if __name__ == "__main__":
     unittest.main()

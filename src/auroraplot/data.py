@@ -3,10 +3,14 @@ import logging
 import os
 import pickle
 import traceback
+from collections.abc import Iterable
+from typing import Any, Protocol, Self
 from urllib.request import urlopen
 
-import matplotlib as mpl
+import matplotlib.axes as mpl_ax
+import matplotlib.figure as mpl_fig
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mpl_ticker
 import numpy as np
 import numpy.typing as npt
 import scipy
@@ -16,7 +20,6 @@ import scipy.stats
 
 import auroraplot as ap
 import auroraplot.dt64tools as dt64
-import auroraplot.tools
 from auroraplot.decorators import deprecated
 
 logger = logging.getLogger(__name__)
@@ -32,7 +35,16 @@ def leastsq_error(p, obj, ref, channel):
 
 
 def generic_load_converter(
-    file_name, archive_data, project, site, data_type, start_time, end_time, archive, channels, **kwargs
+    file_name: str,
+    archive_data: dict[str, Any],
+    project: str,
+    site: str,
+    data_type: str,
+    start_time: np.datetime64,
+    end_time: np.datetime64,
+    archive: str | None,
+    channels: list[str],
+    **kwargs,
 ):
     """
     A generic load converter.
@@ -63,16 +75,17 @@ def generic_load_converter(
 
             data = np.loadtxt(uh, unpack=True, **kwargs)
 
-            sample_time_units = dt64.get_units(archive_data["nominal_cadence"])
+            nominal_cadence: np.timedelta64 = archive_data["nominal_cadence"]
+            sample_time_units = dt64.get_units(nominal_cadence)
             if archive_data["timestamp_method"] == "unixtime":
                 sst = np.round(data[0] / dt64.multipliers[sample_time_units])
                 sample_start_time = sst.astype("datetime64[" + sample_time_units + "]")
                 col_offset = 1
             elif archive_data["timestamp_method"] == "offset0":
-                sample_start_time = (data[0].astype("int64") * archive_data["nominal_cadence"]) + start_time
+                sample_start_time = (data[0].astype("int64") * nominal_cadence) + start_time  # type: ignore[unsupported-operator]
                 col_offset = 1
             elif archive_data["timestamp_method"] == "offset1":
-                sample_start_time = ((data[0].astype("int64") - 1) * archive_data["nominal_cadence"]) + start_time
+                sample_start_time = ((data[0].astype("int64") - 1) * nominal_cadence) + start_time  # type: ignore[unsupported-operator]
                 col_offset = 1
 
             elif archive_data["timestamp_method"] in ("Y", "YM", "YMD", "YMDh", "YMDhm", "YMDhms"):
@@ -109,10 +122,8 @@ def generic_load_converter(
             else:
                 raise ValueError("unknown value for timestamp_method")
 
-            sample_end_time = sample_start_time + archive_data["nominal_cadence"]
-            integration_interval = np.tile(
-                archive_data["nominal_cadence"], [np.size(channels), np.size(sample_start_time)]
-            )
+            sample_end_time = sample_start_time + nominal_cadence
+            integration_interval = np.tile(nominal_cadence, [np.size(channels), np.size(sample_start_time)])
 
             col_idx = []
             for c in channels:
@@ -128,7 +139,7 @@ def generic_load_converter(
                     np.nan
                 )
 
-            tu = dt64.get_units(archive_data["nominal_cadence"])
+            tu = dt64.get_units(nominal_cadence)
             r = archive_data["constructor"](
                 project=project,
                 site=site,
@@ -138,7 +149,7 @@ def generic_load_converter(
                 sample_start_time=dt64.astype(sample_start_time, tu),
                 sample_end_time=dt64.astype(sample_end_time, tu),
                 integration_interval=integration_interval,
-                nominal_cadence=archive_data["nominal_cadence"],
+                nominal_cadence=nominal_cadence,
                 data=data,
                 units=archive_data["units"],
                 sort=archive_data.get("sort", False),
@@ -179,7 +190,7 @@ def generic_save_converter(d, file_name, archive_data):
         raise ValueError("data shape incorrect for number of samples")
 
     # Force sample start time to be units of nominal_cadence (or better)
-    sst = d.sample_start_time + np.timedelta64(0, dt64.get_units(d.nominal_cadence))
+    sst = d.sample_start_time + np.timedelta64(0, dt64.get_units(d.nominal_cadence))  # type: ignore[bad-argument-type]
 
     if archive_data["timestamp_method"] == "unixtime":
         # Force to day or better resolution
@@ -222,7 +233,7 @@ def generic_save_converter(d, file_name, archive_data):
 
         col_offset = 6
         data = np.empty([col_offset + np.size(d.channels), np.size(d.sample_start_time)])
-        sst += np.timedelta64(0, tu)
+        sst += np.timedelta64(0, tu)  # type: ignore[bad-argument-type]
         data[0] = dt64.get_year(sst)
         data[1] = dt64.get_month(sst)
         data[2] = dt64.get_day(sst)
@@ -253,7 +264,7 @@ def generic_save_converter(d, file_name, archive_data):
 
 @deprecated(generic_save_converter)
 def _generic_save_converter(d, file_name, archive_data):
-    return generic_save_converter(d, file_name, archive_data)
+    generic_save_converter(d, file_name, archive_data)
 
 
 def first_non_nan(data_list):
@@ -284,34 +295,50 @@ class Data:
 
     def __init__(
         self,
-        project=None,
-        site=None,
-        channels=None,
-        start_time=None,
-        end_time=None,
-        sample_start_time=np.array([], dtype="datetime64[s]"),
-        sample_end_time=np.array([], dtype="datetime64[s]"),
-        integration_interval=None,
-        nominal_cadence=None,
-        data=None,
-        units=None,
-        sort=False,
-        processing=None,
+        project: str | None = None,
+        site: str | None = None,
+        channels: str | Iterable[str] | None = None,
+        start_time: np.datetime64 | None = None,
+        end_time: np.datetime64 | None = None,
+        sample_start_time: npt.NDArray[np.datetime64] | None = None,
+        sample_end_time: npt.NDArray[np.datetime64] | None = None,
+        integration_interval: np.timedelta64 | npt.NDArray[np.timedelta64] | None = None,
+        nominal_cadence: np.timedelta64 | None = None,
+        data: npt.NDArray[Any] | None = None,
+        units: str | None = None,
+        sort: bool | None = False,
+        processing: str | list[str] | None = None,
     ):
-        self.project = project
-        self.site = site
+        self.project = "" if project is None else project
+        self.site = "" if site is None else site
         if isinstance(channels, str):
-            self.channels = np.array([channels])
+            self.channels = [channels]
         elif channels is None:
-            self.channels = np.array([]).reshape([0, 0])
+            self.channels = []
         else:
-            self.channels = np.array(channels)
-        self.start_time = start_time
-        self.end_time = end_time
-        self.sample_start_time = np.reshape(sample_start_time, [np.size(sample_start_time)])
-        self.sample_end_time = np.reshape(sample_end_time, [np.size(sample_end_time)])
-        self.integration_interval = integration_interval
-        self.nominal_cadence = nominal_cadence
+            self.channels = list(channels)
+        self.start_time = np.datetime64("NaT") if start_time is None else start_time
+        self.end_time = np.datetime64("NaT") if end_time is None else end_time
+
+        if sample_start_time is None:
+            self.sample_start_time = np.array([], dtype="datetime64[s]")
+        else:
+            self.sample_start_time = np.reshape(sample_start_time, [np.size(sample_start_time)])
+
+        if sample_end_time is None:
+            self.sample_end_time = np.array([], dtype="datetime64[s]")
+        else:
+            self.sample_end_time = np.reshape(sample_end_time, [np.size(sample_end_time)])
+
+        if isinstance(integration_interval, np.timedelta64):
+            self.integration_interval = (
+                None
+                if data is None
+                else np.tile(integration_interval, [np.size(self.channels), np.size(self.sample_start_time)])
+            )
+        else:
+            self.integration_interval = integration_interval
+        self.nominal_cadence = np.timedelta64("NaT", "s") if nominal_cadence is None else nominal_cadence
         if data is None:
             self.data = np.tile(np.nan, [np.size(self.channels), np.size(self.sample_start_time)])
         else:
@@ -384,7 +411,7 @@ integration intv. : {self.integration_interval!r}
 
             The format string can be preceded by a conversion type,
             where 'a' is for ascii() (Python 3 only), 'r' for repr(),
-            and 's' for str(). In addition the following non-standard
+            and 's' for str(). In addition, the following non-standard
             conversions are also provided: 'c' for str().capitalize(),
             capitalize(), 'l' for str().lower(), 't' for str().title()
             and 'u' for str().upper().
@@ -402,7 +429,7 @@ integration intv. : {self.integration_interval!r}
 
         if fmt.startswith("+"):
             # Unix date command uses + to mark the format specifier
-            r = dt64.strftime(self.start_time, fmt[1:])
+            r = "NaT" if self.start_time is None else dt64.strftime(self.start_time, fmt[1:])
             fmt2 = ""
 
         else:
@@ -426,7 +453,7 @@ integration intv. : {self.integration_interval!r}
                 r = dt64.fmt_dt64_range(self.start_time, self.end_time)
             elif f == "site":
                 if sep:
-                    # Takes form 'site:info' or site:info:fmt2'
+                    # Takes form "site:info" or "site:info:fmt2"
                     info, _, fmt2 = fmt2.partition(":")
                     r = self.get_site_info(info)
                 else:
@@ -434,7 +461,7 @@ integration intv. : {self.integration_interval!r}
                     r = self.site
             elif f == "project":
                 if sep:
-                    # Takes form 'project:info' or project:info:fmt2'
+                    # Takes form "project:info" or "project:info:fmt2"
                     info, _, fmt2 = fmt2.partition(":")
                     r = self.get_project_info(info)
                 else:
@@ -530,6 +557,8 @@ integration intv. : {self.integration_interval!r}
             num_channels = len(self.channels)
             num_samples = len(self.sample_start_time)
 
+            assert isinstance(self.start_time, (np.datetime64, np.timedelta64))
+            assert isinstance(self.end_time, (np.datetime64, np.timedelta64))
             assert self.start_time <= self.end_time, "start_time must not be after end_time"
             assert len(self.sample_end_time) == num_samples, "lengths of sample_start_time and sample_end_time differ"
 
@@ -546,6 +575,8 @@ integration intv. : {self.integration_interval!r}
             assert dt64.get_units(self.end_time) == dt64.get_units(self.nominal_cadence), (
                 "end_time units do not match cadence"
             )
+            assert isinstance(self.sample_start_time, np.ndarray), f"Unexpected type ({type(self.sample_start_time).__name__})"
+            assert isinstance(self.sample_end_time, np.ndarray), f"Unexpected type ({type(self.sample_start_time).__name__})"
             assert dt64.get_units(self.sample_start_time) == dt64.get_units(self.nominal_cadence), (
                 "sample_start_time units do not match cadence"
             )
@@ -589,32 +620,39 @@ integration intv. : {self.integration_interval!r}
 
     def extract(
         self,
-        start_time=None,
-        end_time=None,
-        channels=None,
+        start_time: np.datetime64 | None = None,
+        end_time: np.datetime64 | None = None,
+        channels: str | Iterable[str] | None = None,
         inplace=False,
         straddle_boundary=False,
         trim_straddles=False,
     ):
         if start_time is not None:
+            # pyrefly: ignore[bad-assignment]
             start_time = dt64.astype(start_time, units=self.nominal_cadence)
         if end_time is not None:
+            # pyrefly: ignore[bad-assignment]
             end_time = dt64.astype(end_time, units=self.nominal_cadence)
 
         if inplace:
             r = self
         else:
             r = copy.deepcopy(self)
+
+        # Extract only selected channels
         if channels is not None:
-            chan_tup = tuple(self.channels)
+            if isinstance(channels, str):
+                r.channels = [channels]
+            else:
+                r.channels = list(channels)
             cidx = []
-            for c in channels:
-                cidx.append(chan_tup.index(c))
-            r.channels = r.channels[cidx]
+            for c in r.channels:
+                cidx.append(self.channels.index(c))
             r.data = r.data[cidx, :]
             if r.integration_interval is not None:
                 r.integration_interval = r.integration_interval[cidx, :]
 
+        # Extract only selected time range
         if start_time is not None or end_time is not None:
             if start_time is None:
                 start_time = self.start_time
@@ -703,41 +741,33 @@ integration intv. : {self.integration_interval!r}
 
     def plot(
         self,
-        channels=None,
-        figure=None,
-        axes=None,
+        channels: str | Iterable[str] | None = None,
+        figure: mpl_fig.Figure | None = None,
+        axes: mpl_ax.Axes | Iterable[mpl_ax.Axes] | None = None,
         subplot=None,
-        units_prefix=None,
-        title=None,
+        units_prefix: str | None = None,
+        title: str | None = None,
         # Our own options
-        start_time=None,
-        end_time=None,
+        start_time: np.datetime64 | None = None,
+        end_time: np.datetime64 | None = None,
         time_units=None,
-        add_legend=None,
+        add_legend: bool | None = None,
         **kwargs,
     ):
 
         def bracket_units(units):
-            if units is None or units == "":
-                return ""
-            else:
-                return " (" + units + ")"
+            return "" if units is None or units == "" else f" ({units})"
 
         if channels is None:
             channels = self.channels
         elif isinstance(channels, str):
             channels = [channels]
         else:
-            try:
-                iter(channels)
-            except TypeError:
-                channels = [channels]
+            channels = list(channels)
 
         new_figure = False
         if axes is not None:
-            axes2 = axes
-            if not hasattr(axes2, "__iter__"):
-                axes2 = [axes2]
+            axes2 = [axes] if isinstance(axes, mpl_ax.Axes) else list(axes)
             if len(axes2) == 1:
                 axes2 *= len(channels)
             else:
@@ -745,11 +775,10 @@ integration intv. : {self.integration_interval!r}
         elif figure is None:
             figure = plt.figure()
             new_figure = True
+            axes2 = [figure.gca()]
         else:
-            if isinstance(figure, mpl.figure.Figure):
-                plt.figure(figure.number)
-            else:
-                plt.figure(figure)
+            plt.figure(figure)
+            axes2 = [figure.gca()]
 
         if subplot is not None:
             subplot2 = copy.copy(subplot)
@@ -759,6 +788,8 @@ integration intv. : {self.integration_interval!r}
                 subplot2 *= len(channels)
             else:
                 assert len(subplot2) == len(channels), "subplot and channels must be same length"
+        else:
+            subplot2 = None
 
         if start_time is None:
             start_time = self.start_time
@@ -771,9 +802,8 @@ integration intv. : {self.integration_interval!r}
 
         # Label the Y axis with channel if possible
         need_legend = not (
-            len(channels) == 1
-            or (hasattr(axes, "__iter__") and len(axes) > 1)
-            or (hasattr(subplot, "__iter__") and len(subplot) > 1)
+            len(channels) == 1 or (hasattr(axes, "__getitem__") and len(axes2) > 1)
+            # or (hasattr(subplot, "__getitem__") and len(subplot) > 1)
         )
         if need_legend:
             # Precompute the units information (prefix, multiplier etc)
@@ -781,23 +811,25 @@ integration intv. : {self.integration_interval!r}
             allcidx = []
             for c in channels:
                 allcidx.append(chan_tup.index(c))
-                cu = ap.str_units(
-                    np.nanmax(np.abs(self.data[allcidx])), self.units, prefix=units_prefix, want_ascii=False, want_str=False
-                )
+            cu = ap.str_units_parts(
+                np.nanmax(np.abs(self.data[allcidx])), self.units, prefix=units_prefix, want_ascii=False
+            )
 
         first_axes = None
         r = []
         for n in range(len(channels)):
             if axes is not None:
-                ax = plt.axes(axes2[n])
-            elif subplot is not None:
-                ax = plt.subplot(subplot2[n], sharex=first_axes)
+                # pyrefly: ignore[bad-argument-type]
+                ax = plt.axes(axes2[n])  # type: ignore[bad-argument-type]
+            elif subplot2 is not None:
+                # pyrefly: ignore[missing-attribute]
+                ax: mpl_ax.Axes = plt.subplot(subplot2[n], sharex=first_axes)  # type: ignore[unresolved-references]
             else:
                 ax = plt.gca()
-            ax.yaxis.set_major_formatter(mpl.ticker.ScalarFormatter(useOffset=False))
+            ax.yaxis.set_major_formatter(mpl_ticker.ScalarFormatter(useOffset=False))
             cidx = chan_tup.index(channels[n])
-            u = ap.str_units(
-                np.nanmax(np.abs(self.data[cidx])), self.units, prefix=units_prefix, want_ascii=False, want_str=False
+            u = ap.str_units_parts(
+                np.nanmax(np.abs(self.data[cidx])), self.units, prefix=units_prefix, want_ascii=False
             )
             xdata = dt64.mean(self.sample_start_time, self.sample_end_time)
             if u["mul"] == 1:
@@ -821,14 +853,15 @@ integration intv. : {self.integration_interval!r}
                 first_axes = ax
 
         if add_legend or (add_legend is None and need_legend):
-            lh = plt.legend(self.channels[allcidx], loc="best", fancybox=True)
+            lh = plt.legend()
             lh.get_frame().set_alpha(0.6)
             # Label Y axis
             plt.ylabel(str(self.data_description()) + bracket_units(cu["fmtunit"]))
 
-        if new_figure:
+        if new_figure and first_axes is not None:
             # Add title
-            plt.axes(first_axes)
+            # pyrefly: ignore[bad-argument-type]
+            plt.axes(first_axes)  # type: ignore[bad-argument-type]
             if title is None:
                 plt.title(self.make_title(start_time=start_time, end_time=end_time))
             else:
@@ -853,22 +886,35 @@ integration intv. : {self.integration_interval!r}
 
         return sstd[0]
 
-    def set_cadence(self, cadence, ignore_nan=True, offset_interval=None, inplace=False, aggregate=None):
+    class SetCadenceAggregate(Protocol):
+        def __call__(
+            self,
+            value: npt.ArrayLike,
+            weights: npt.ArrayLike | None = None,
+        ) -> npt.NDArray:
+            pass
+
+    def set_cadence(
+        self,
+        cadence: np.timedelta64,
+        ignore_nan: bool = True,
+        offset_interval: np.timedelta64 | None = None,
+        inplace: bool = False,
+        aggregate: SetCadenceAggregate | None = None,
+    ):
         tu = dt64.get_units(cadence)
 
         if offset_interval is None:
-            offset_interval = np.timedelta64(0, tu)
-        if aggregate is None:
-            if hasattr(scipy, "average"):
-                aggregate = scipy.average
-            else:
-                aggregate = np.average
+            # pyrefly: ignore[no-matching-overload]
+            offset_interval = np.timedelta64(0, tu)  # type: ignore[bad-argument-type]
+        aggregate_func = np.average if aggregate is None else aggregate
         if cadence > self.nominal_cadence:
             sam_st = dt64.astype(
                 np.arange(dt64.ceil(self.start_time, cadence) + offset_interval, self.end_time, cadence),
-                time_type=self.start_time,
+                time_type=type(self.start_time),
                 units=tu,
             )
+            assert isinstance(sam_st, np.ndarray)
             sam_et = sam_st + cadence
 
             sample_time = dt64.mean(self.sample_start_time, self.sample_end_time)
@@ -889,14 +935,14 @@ integration intv. : {self.integration_interval!r}
                     else:
                         tidx2 = tidx
 
-                    if self.integration_interval is not None and len(tidx2) != 0:
+                    if self.integration_interval is not None and integ_intv is not None and len(tidx2) != 0:
                         # Update integration_interval
                         integ_intv[cn, sn] = np.sum(self.integration_interval[cn, tidx2])
 
                     if len(tidx2) != 0:
                         # Update data.
                         if self.integration_interval is None:
-                            d[cn, sn] = aggregate(self.data[cn, tidx2])
+                            d[cn, sn] = aggregate_func(self.data[cn, tidx2])
 
                         else:
                             # Weight the mean according to
@@ -904,21 +950,31 @@ integration intv. : {self.integration_interval!r}
                             weights = self.integration_interval[cn, tidx2]
                             weights[dt64.isnat(weights)] = 0
                             try:
-                                d[cn, sn] = aggregate(self.data[cn, tidx2], weights=weights)
+                                d[cn, sn] = aggregate_func(self.data[cn, tidx2], weights=weights)
                             except TypeError:
                                 keep_integ_intv = False
-                                d[cn, sn] = aggregate(self.data[cn, tidx2])
+                                d[cn, sn] = aggregate_func(self.data[cn, tidx2])
 
             if inplace:
                 r = self
             else:
-                r = copy.copy(self)
-                for k in set(self.__dict__.keys()) - {"sample_start_time", "sample_end_time", "integration_interval",
-                                                      "nominal_cadence", "data"}:
-                    setattr(r, k, copy.deepcopy(getattr(self, k)))
+                # r = copy.copy(self)
+                # for k in set(self.__dict__.keys()) - {
+                #     "sample_start_time",
+                #     "sample_end_time",
+                #     "integration_interval",
+                #     "nominal_cadence",
+                #     "data",
+                # }:
+                #     setattr(r, k, copy.deepcopy(getattr(self, k)))
+                r = copy.deepcopy(self)
 
-            r.start_time = dt64.astype(r.start_time, units=tu)
-            r.end_time = dt64.astype(r.end_time, units=tu)
+            r_st = dt64.astype(r.start_time, units=tu)
+            assert isinstance(r_st, type(r.start_time))
+            r.start_time = r_st
+            r_et = dt64.astype(r.end_time, units=tu)
+            assert isinstance(r_et, type(r.end_time))
+            r.end_time = r_et
             r.sample_start_time = sam_st
             r.sample_end_time = sam_et
             if keep_integ_intv:
@@ -932,6 +988,7 @@ integration intv. : {self.integration_interval!r}
         elif cadence < self.nominal_cadence:
             raise NotImplementedError("Interpolation to reduce cadence not implemented")
         else:
+            # pyrefly: ignore[no-matching-overload]
             if offset_interval != np.timedelta64(0, tu):
                 raise ValueError("cannot set offset_interval for same cadence")
             if inplace:
@@ -1071,7 +1128,7 @@ integration intv. : {self.integration_interval!r}
         #     self = r
         return r
 
-    def interp(self, sample_start_time, sample_end_time, kind="linear"):
+    def interp(self, sample_start_time, sample_end_time, kind="linear") -> Self:
         # Find the time class to promote to
         tu = dt64.smallest_unit(
             [
@@ -1088,21 +1145,22 @@ integration intv. : {self.integration_interval!r}
         r.sample_start_time = sample_start_time
         r.sample_end_time = sample_end_time
         xo = dt64.mean(sample_start_time, sample_end_time).astype(tc).astype("int")
-        r.data = scipy.interpolate.interp1d(xi, r.data, kind=kind, bounds_error=False)(xo)
+        # pyrefly: ignore[no-matching-overload]
+        r.data = scipy.interpolate.interp1d(xi, r.data, kind=kind, bounds_error=False)(xo)  # type: ignore[bad-argument-type]
         r.integration_interval = None
         return r
 
-    def space_regularly(self, cadence, start_time=None, end_time=None, missing_cadence=None, kind="linear"):
+    # pyrefly: ignore[unused-parameter]
+    def space_regularly(self, cadence, start_time=None, end_time=None, missing_cadence=None, kind="linear") -> Self:  # type: ignore[unused-parameter]
         if start_time is None:
             start_time = self.start_time
         if end_time is None:
             end_time = self.end_time
         if missing_cadence is None:
-            missing_cadence = 1.5 * self.nominal_cadence
+            missing_cadence = 2 * self.nominal_cadence
 
-        # Ensure start/end time units match with cadence. Remember
-        # some datasets use timedelta64 not datetime64 (eg quiet day
-        # curves)
+        # Ensure start/end time units match with cadence. Remember some datasets use timedelta64 not
+        # datetime64 (e.g., quiet day curves).
         cad_units = dt64.get_units(cadence)
         tc = dt64.get_time_type(start_time)
         start_time = start_time.astype(tc + "[" + cad_units + "]")
@@ -1123,7 +1181,7 @@ integration intv. : {self.integration_interval!r}
         ref: reference object, of instance Data.
 
         err_func: reference to function which computes the errors. See
-            leastsq_error() and sign_error(().
+            leastsq_error() and sign_error().
 
         inplace: if True modify self, otherwise modify a copy.
 
@@ -1183,11 +1241,11 @@ integration intv. : {self.integration_interval!r}
         errors = []
         fit_info = []
         for c in self.channels:
+            ax = plt.gca()
             if plot_fit:
                 # Plot original data before fitting in case of
                 # inplace=True
                 ref.plot(label="Reference")
-                ax = plt.gca()
                 self.plot(axes=ax, label="Data")
 
             r.data[r.get_channel_index(c)], err, fi = ap.tools.fit_data(
@@ -1202,7 +1260,7 @@ integration intv. : {self.integration_interval!r}
 
             if plot_fit:
                 r.plot(axes=ax, label="Fitted data")
-                lh = plt.legend(loc="best", fancybox=True)
+                lh = plt.legend()
                 lh.get_frame().set_alpha(0.6)
 
         if full_output:
@@ -1235,7 +1293,7 @@ integration intv. : {self.integration_interval!r}
         for t1 in t:
             t2 = t1 + duration
             file_name = dt64.strftime(t1, path)
-            assert(isinstance(file_name, str))
+            assert isinstance(file_name, str)
             d = self.extract(t1, t2)
             d.set_time_units(ai["nominal_cadence"], inplace=True)
             if merge:
@@ -1290,12 +1348,12 @@ integration intv. : {self.integration_interval!r}
                 t2 = t1 + win
                 for n in range(data.shape[0]):
                     idx = np.logical_and(samt >= t1, samt < t2)
-                    N = np.count_nonzero(np.isfinite(data[n, idx]))
-                    if not N:
+                    nn = np.count_nonzero(np.isfinite(data[n, idx]))
+                    if not nn:
                         continue
                     mean = np.nanmean(data[n, idx])
                     std = np.nanstd(data[n, idx])
-                    criterion = 1.0 / (2 * N)
+                    criterion = 1.0 / (2 * nn)
                     d = np.abs(data[n, idx] - mean) / std
                     d /= 2.0**0.5
                     prob = scipy.special.erfc(d)
@@ -1353,6 +1411,7 @@ integration intv. : {self.integration_interval!r}
         residuals.data -= smoothed.data
 
         outliers = residuals.chauvenet_criterion(window=chauvenet_window, want_outliers=True)
+        assert isinstance(outliers, np.ndarray)
 
         if link_channels:
             for n in range(1, outliers.shape[0]):
@@ -1371,7 +1430,8 @@ integration intv. : {self.integration_interval!r}
         good_data = np.logical_not(outliers[0])
         r.sample_start_time = r.sample_start_time[good_data]
         r.sample_end_time = r.sample_end_time[good_data]
-        r.integration_interval = r.integration_interval[:, good_data]
+        if r.integration_interval is not None:
+            r.integration_interval = r.integration_interval[:, good_data]
         r.data = r.data[:, good_data]
         r = r.mark_missing_data(3 * r.nominal_cadence)
 
@@ -1394,7 +1454,7 @@ integration intv. : {self.integration_interval!r}
                 r.data[j][i] = func(self.data[j][idx2])
         return r
 
-    def add_processing(self, processing: str | list[str]):
+    def add_processing(self, processing: str | list[str] | None):
         if processing:
             if isinstance(processing, str):
                 self.processing.append(processing)
